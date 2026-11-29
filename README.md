@@ -2,6 +2,21 @@
 
 专为口播视频「**开拍粗剪 → 本地画中画动效 → 开拍精修字幕/BGM**」SOP 设计的专项 Agent Skill，针对 **DeepSeek V4.1** 锁定 Opus 5.5 级暗色流光视觉品质。
 
+![10 格分镜审片拼图](examples/preview.jpg)
+
+> 一条 3 分半的真人出镜口播，做成「上方动画卡 + 左下角圆角人像窗」的竖屏知识视频：
+> 本地 ASR 切句 → 台词锚点绑定 → Remotion 渲透明动效 → FFmpeg 准无损贴片。
+> 全程本地，不上传素材，不烧字幕。
+
+## 安装
+
+把整个目录放进你的 Agent skills 目录即可（例：`~/.agents/skills/koubo-opus-mg`）：
+
+```bash
+git clone https://github.com/MasterBenC/koubo-opus-mg.git ~/.agents/skills/koubo-opus-mg
+cd ~/.agents/skills/koubo-opus-mg && npm install && pip install -r requirements.txt
+```
+
 ## 一次初始化（3 分钟）
 
 确保本地已安装 `Python 3.10+`、`Node.js 18+` 和 `ffmpeg`（已加入系统 PATH），进入目录执行：
