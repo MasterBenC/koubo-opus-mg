@@ -91,10 +91,11 @@ node scripts/02_preflight_render.mjs --preview
 
 **审片必须先过一遍视觉模型**（禁止只靠像素统计或肉眼想象）：
 
-```powershell
-python -u C:\Users\benhu\.agents\skills\vision-ask\scripts\ask.py work\preview_grid.png `
-  -p "这是分镜审片图。逐格回答：1) 格子上方标注是否完整；2) 卡内文字有没有被裁切/溢出/重叠；3) 哪格最空、哪格最挤。按格子编号，只报看到的。" `
-  --max-tokens 1600
+```bash
+# 用你手边的视觉模型工具（vision 类 skill / 多模态 API）看这张图，参考提问：
+# 这是分镜审片图。逐格回答：1) 格子上方标注是否完整；2) 卡内文字有没有被裁切/溢出/重叠；
+# 3) 哪格最空、哪格最挤。按格子编号，只报看到的。
+<your-vision-cli> work/preview_grid.png
 ```
 
 视觉模型报出的问题改完再跑 `--preview` 复看一次；模型说"没发现"才算过。
@@ -129,8 +130,8 @@ python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for
 
 ```powershell
 ffmpeg -y -ss <任一动效镜头中间秒数> -i output_for_kaipai.mp4 -frames:v 1 -vf "scale=720:-2" work\qa_final.jpg
-python -u C:\Users\benhu\.agents\skills\vision-ask\scripts\ask.py work\qa_final.jpg `
-  -p "逐条回答：1) 人脸是否完整；2) 人像窗与卡片是否重叠；3) 有没有文字被裁切；4) 底部字幕区是否干净。"
+# 再用视觉模型看这张图，逐条问：1) 人脸是否完整；2) 人像窗与卡片是否重叠；
+# 3) 有没有文字被裁切；4) 底部字幕区是否干净。
 ```
 
 `arch_pip` 镜头还要单独放大看小人像窗（`--zoom` 或 `crop` 出小图再问），确认构图不偏上/偏下。
