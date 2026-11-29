@@ -1,0 +1,18 @@
+node_modules/
+work/*
+!work/storyboard.example.json
+
+# 渲染产物 / 中间件
+work/cache/
+work/stills/
+work/props/
+work/.tmp/
+work/temp_asr.wav
+work/preview_grid.png
+work/storyboard.resolved.json
+work/asr_segments.json
+output_for_kaipai.mp4
+*.log
+__pycache__/
+*.pyc
+.DS_Store

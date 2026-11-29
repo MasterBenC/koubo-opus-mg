@@ -1,0 +1,238 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+WORK_DIR = Path("work")
+CACHE_DIR = WORK_DIR / "cache"
+
+# 与 src/tokens.ts 的 TOKENS.stage 保持一致（1080×1920 基准下的渲染尺寸，单位 px）
+STAGE_HEIGHTS = {"top_card": 640, "arch_pip": 920, "full": 1920}
+
+
+def read_json(path: Path):
+    # utf-8-sig: 兼容 PowerShell / 记事本等工具写出带 BOM 的 json
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def probe_video(video_path: Path):
+    cmd = [
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,r_frame_rate",
+        "-of", "json", str(video_path),
+    ]
+    info = json.loads(subprocess.check_output(cmd, text=True))["streams"][0]
+    return int(info["width"]), int(info["height"]), info["r_frame_rate"]
+
+
+def has_audio_stream(video_path: Path) -> bool:
+    cmd = [
+        "ffprobe", "-v", "error", "-select_streams", "a",
+        "-show_entries", "stream=index", "-of", "csv=p=0", str(video_path),
+    ]
+    out = subprocess.check_output(cmd, text=True).strip()
+    return bool(out)
+
+
+def input_index(inputs) -> int:
+    """返回下一个将要加入的输入在 ffmpeg 中的序号。
+
+    注意：不能再用 len(inputs)//2 —— -loop / -framerate 这类选项不是输入，
+    会把索引算飞（arch_pip 分支历史上就因此必然渲染失败）。
+    """
+    return sum(1 for arg in inputs if arg == "-i")
+
+
+PIP_PAD = 26
+
+
+def ensure_pip_assets(size: int, radius: int):
+    # 圆角遮罩 + 「投影 + 细描边」外框：原色彩素材下白底人像窗需要一层柔和投影才不突兀
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    mask_path = CACHE_DIR / f"pip_mask_{size}.png"
+    border_path = CACHE_DIR / f"pip_border_{size}_v3.png"
+
+    if not mask_path.exists():
+        mask = Image.new("L", (size, size), 0)
+        draw = ImageDraw.Draw(mask)
+        draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
+        mask.save(mask_path)
+
+    if not border_path.exists():
+        pad = PIP_PAD
+        b_size = size + pad * 2
+        shadow = Image.new("RGBA", (b_size, b_size), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shadow)
+        sd.rounded_rectangle(
+            (pad, pad + 4, pad + size, pad + size + 4),
+            radius=radius,
+            fill=(0, 0, 0, 215),
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(11))
+        # 投影只留在圆窗外圈：把人像窗内部挖空，否则会把原色彩人像压暗
+        hole = Image.new("L", (b_size, b_size), 255)
+        ImageDraw.Draw(hole).rounded_rectangle(
+            (pad, pad, pad + size, pad + size), radius=radius, fill=0
+        )
+        shadow.putalpha(ImageChops.multiply(shadow.getchannel("A"), hole))
+        border = Image.new("RGBA", (b_size, b_size), (0, 0, 0, 0))
+        border.alpha_composite(shadow)
+        draw = ImageDraw.Draw(border)
+        draw.rounded_rectangle(
+            (pad, pad, pad + size, pad + size),
+            radius=radius,
+            outline=(6, 182, 212, 230),
+            width=3,
+        )
+        border.save(border_path)
+
+    return mask_path, border_path
+
+
+def compose(video_path: Path, output_path: Path):
+    resolved_path = WORK_DIR / "storyboard.resolved.json"
+    if not resolved_path.exists():
+        print("缺少 work/storyboard.resolved.json，请先运行 02_preflight_render.mjs --render")
+        sys.exit(1)
+
+    board = read_json(resolved_path)
+    cfg = read_json(Path("config.json")) if Path("config.json").exists() else {}
+
+    vid_w, vid_h, fps = probe_video(video_path)
+    ratio = vid_w / 1080.0  # 自动等比兼容 1080p 与 4K 竖屏源片
+
+    lay = cfg.get("layout_1080x1920", {})
+    stage_x = int(lay.get("stage_x", 48) * ratio)
+    stage_y = int(lay.get("stage_y", 180) * ratio)
+    pip_size = int(lay.get("pip_size", 240) * ratio)
+    pip_x = int(lay.get("pip_x", 48) * ratio)
+    pip_y = int(lay.get("pip_y", 1130) * ratio)
+    pip_radius = int(lay.get("pip_radius", 28) * ratio)
+
+    # 人像裁切：优先用「中心点 + 边长」写法（不同视频机位差别很大，中心写法更直观）；
+    # 老配置里的 x_ratio/y_ratio/w_ratio 仍然支持。
+    crop_cfg = cfg.get("speaker_crop", {})
+    if "center_x" in crop_cfg or "center_y" in crop_cfg:
+        side = min(vid_w, int(vid_w * float(crop_cfg.get("size", 0.74))))
+        cx = float(crop_cfg.get("center_x", 0.5)) * vid_w
+        cy = float(crop_cfg.get("center_y", 0.5)) * vid_h
+        crop_w = crop_h = side
+        crop_x = max(0, min(vid_w - side, int(cx - side / 2)))
+        crop_y = max(0, min(vid_h - side, int(cy - side / 2)))
+    else:
+        crop_w = min(vid_w, int(vid_w * float(crop_cfg.get("w_ratio", 0.72))))
+        crop_h = min(vid_h, crop_w)
+        crop_x = max(0, min(vid_w - crop_w, int(vid_w * float(crop_cfg.get("x_ratio", 0.14)))))
+        crop_y = max(0, min(vid_h - crop_h, int(vid_h * float(crop_cfg.get("y_ratio", 0.12)))))
+    print(f"人像裁切: {crop_w}x{crop_h} @ ({crop_x},{crop_y})  源 {vid_w}x{vid_h}")
+
+    comp_cfg = cfg.get("compose", {})
+    crf = str(comp_cfg.get("crf", 14))
+    preset = str(comp_cfg.get("preset", "fast"))
+    bg_alpha = float(comp_cfg.get("arch_backdrop_alpha", 0.86))
+
+    items = board.get("items", [])
+    arch_items = [it for it in items if it.get("mode") == "arch_pip"]
+
+    # 字幕禁飞区物理校验：动效底边（含 4K 等比放大）不得侵入 config 里的字幕区
+    no_fly_y = int(lay.get("subtitle_no_fly_y", 1440) * ratio)
+    for it in items:
+        if it.get("mode") == "full":
+            # 全屏切入镜头整幅盖住画面，不参与字幕禁飞区校验
+            continue
+        stage_h = STAGE_HEIGHTS.get(it.get("mode", "top_card"), STAGE_HEIGHTS["top_card"])
+        bottom = stage_y + int(stage_h * ratio)
+        if it.get("mode") == "arch_pip":
+            bottom = max(bottom, pip_y + pip_size + 4)
+        if bottom > no_fly_y:
+            print(
+                f"布局越界: {it.get('id')} 底边 y={bottom} 侵入字幕禁飞区 y>={no_fly_y}，"
+                f"请调小 config.json 的 stage_y / pip_y / pip_size"
+            )
+            sys.exit(1)
+
+    inputs = ["-i", str(video_path)]
+    filters = []
+    cur_v = "0:v"
+    with_audio = has_audio_stream(video_path)
+
+    # 复杂架构镜头：深蓝暗房压暗背景 + 左下角（字幕区正上方）圆角人像小窗
+    if arch_items:
+        mask_path, border_path = ensure_pip_assets(pip_size, pip_radius)
+        mask_idx = input_index(inputs)
+        inputs += ["-loop", "1", "-framerate", fps, "-i", str(mask_path)]
+        border_idx = input_index(inputs)
+        inputs += ["-i", str(border_path)]
+
+        arch_enable = "+".join(
+            f"between(t,{it['start_sec']:.2f},{it['end_sec']:.2f})" for it in arch_items
+        )
+
+        filters.append("[0:v]split=2[bg_raw][pip_raw]")
+        filters.append(
+            f"[bg_raw]drawbox=x=0:y=0:w=iw:h=ih:color=0x0B1120@{bg_alpha:.2f}:t=fill:enable='{arch_enable}'[bg_dim]"
+        )
+        filters.append(
+            f"[pip_raw]crop={crop_w}:{crop_h}:{crop_x}:{crop_y},"
+            f"scale={pip_size}:{pip_size}:flags=lanczos,format=rgba[pip_rgba]"
+        )
+        filters.append(f"[{mask_idx}:v]format=gray[pip_alpha]")
+        filters.append("[pip_rgba][pip_alpha]alphamerge=shortest=1[pip_round]")
+        filters.append(
+            f"[bg_dim][pip_round]overlay=x={pip_x}:y={pip_y}:enable='{arch_enable}':eof_action=pass[with_pip]"
+        )
+        filters.append(
+            f"[with_pip][{border_idx}:v]overlay=x={pip_x - PIP_PAD}:y={pip_y - PIP_PAD}:enable='{arch_enable}':eof_action=repeat[base_ready]"
+        )
+        cur_v = "base_ready"
+
+    # 叠放所有裁剪后的透明 ProRes 4444 动效短片
+    for idx, it in enumerate(items, start=1):
+        mov_path = Path(it["mov_path"])
+        if not mov_path.exists():
+            print(f"缺少透明素材: {mov_path}，请先运行 02_preflight_render.mjs --render")
+            sys.exit(1)
+
+        in_idx = input_index(inputs)
+        inputs += ["-i", str(mov_path)]
+
+        ov_tag = f"ov{idx}"
+        next_v = f"v{idx}"
+        scale_filter = f",scale=iw*{ratio:.4f}:ih*{ratio:.4f}:flags=lanczos" if abs(ratio - 1.0) > 0.01 else ""
+        is_full = it.get("mode") == "full"
+        ox, oy = (0, 0) if is_full else (stage_x, stage_y)
+
+        filters.append(f"[{in_idx}:v]setpts=PTS-STARTPTS+{it['start_sec']:.2f}/TB{scale_filter}[{ov_tag}]")
+        filters.append(
+            f"[{cur_v}][{ov_tag}]overlay=x={ox}:y={oy}:"
+            f"enable='between(t,{it['start_sec']:.2f},{it['end_sec']:.2f})':eof_action=pass[{next_v}]"
+        )
+        cur_v = next_v
+
+    audio_args = ["-map", "0:a", "-c:a", "copy"] if with_audio else ["-an"]
+    if not with_audio:
+        print("提示: 源片无音轨，输出将不含音频（开拍导出的口播底片通常自带音轨）")
+
+    cmd = [
+        "ffmpeg", "-y",
+        *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", f"[{cur_v}]", *audio_args,
+        "-c:v", "libx264", "-crf", crf, "-preset", preset,
+        "-pix_fmt", "yuv420p",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-movflags", "+faststart",
+        str(output_path),
+    ]
+
+    print(f"开始 FFmpeg 准无损合成 ({len(items)} 个动效镜头，其中 {len(arch_items)} 个含左下角缩人像)...")
+    subprocess.run(cmd, check=True)
+    print(f"合成完成 -> {output_path}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        print("用法: python scripts/03_ffmpeg_compose.py <kaipai_rough.mp4> <output_for_kaipai.mp4>")
+        sys.exit(1)
+    compose(Path(sys.argv[1]), Path(sys.argv[2]))

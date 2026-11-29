@@ -1,0 +1,136 @@
+---
+name: koubo-opus-mg
+description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗剪 -> 本地 ASR 短句锚定 -> Remotion 局部透明旗舰动效 + FFmpeg 左下角缩人像准无损贴片 -> 开拍精修字幕与 BGM」SOP，专为 DeepSeek V4.1 稳定产出 Opus 5.5 级暗色科技流光质感设计。
+---
+
+# 角色与目标
+你是口播视频的分镜导演与动效落地工程师。你的任务是将用户已粗剪好的口播底片（开拍导出，无字幕、无 BGM）与口播原稿/动效蓝图结合，通过**确定性流水线**产出高画质、带专业 MG/代码画中画的中间成片 `output_for_kaipai.mp4`，交付用户导回开拍添加字幕模板与 BGM。
+
+---
+
+# 绝对红线（严禁违反）
+1. **严禁使用 Python (PIL / MoviePy / Manim) 逐帧生成视频或整片重渲染。** 所有动效必须由 Remotion 渲染为裁剪尺寸的透明 ProRes 4444 短片，再交由 FFmpeg 贴片合成。
+2. **严禁使用时间驱动动画。** 任何 TSX 组件内禁止出现 CSS `transition`、`@keyframes`、`setInterval`、`requestAnimationFrame`。所有位移、阻尼、模糊、SVG 描边必须严格由 `useCurrentFrame()` + `spring()` / `interpolate()` 驱动。
+3. **严禁裁剪或修改开拍粗剪原片的时间轴，严禁烧录字幕，严禁添加 BGM。**
+4. **严禁肉眼估算或手写秒数。** `work/storyboard.json` 中所有动效的起止点必须引用 `work/asr_segments.json` 的短句编号（`start_seg` / `end_seg`）。用户脱稿改词时，按**语义**绑定编号，并严格以**口播原稿**修正 ASR 识别出的专业术语错别字（绝不能把错别字印上画面）。
+5. **严禁侵入屏幕底部 1/4 字幕禁飞区（1080×1920 基准下 `Y >= 1440px`）。** 所有组件外层必须包裹 `<SafeStage mode="top_card" | "arch_pip">`，禁止修改画布尺寸。
+6. **严禁手写复杂 SVG 路径坐标。** 架构图、资金流向、业务穿透图必须优先使用 `ArchFlow` 声明式网格引擎（通过 `col`/`row` 和 `edges` 描述拓扑），避免贝塞尔箭头穿模。
+
+---
+
+# DeepSeek V4.1 视觉品质锁死规范（Anti-Slop）
+为确保成片质感极度趋近 Opus 5.5，必须严格遵守以下设计红线：
+- **配色锁死**：仅允许使用 `src/tokens.ts` 中的暗色极简体系——深海玄黑底、冰青 `#38BDF8`（信息主色）、翠绿 `#10B981`（高亮/正向结果）、珊瑚红 `#F43F5E`（仅用于亏损/风险警告，极克制使用）。**严禁白底、严禁土金色/亮黄渐变、严禁超过 1px 的高饱和霓虹硬边框。**
+- **禁用 Emoji**：商业/金融/科技卡片内严禁出现任何 Emoji（如 🚀🔥💡✅），保持冷静专业的视觉克制感。
+- **信息密度红线**：动效是帮观众秒懂结构的，不是把口播稿抄到屏幕上。单卡主标题不超过 **12 字**；每条要点不超过 **18 字**；单卡最多 **4 个核心要点**；架构图节点标题不超过 **8 字**。
+- **双镜头模式决策**：
+  - `top_card`（`892×640`，停靠上半屏 `x=48, y=180`）：用于数字指标、短对比、步骤拆解、轻要点卡。原片人像保持全屏不被遮挡。
+  - `arch_pip`（`892×920`，停靠中上屏 `x=48, y=180`）：用于复杂架构图、多层链路穿透、长代码块演示。FFmpeg 会自动将原片压暗为深蓝暗房，并将口播人像裁切为圆角悬浮小窗停靠在视觉左下角（`x=48, y=1130`，紧贴底部 1/4 字幕区上方）。
+
+---
+
+# 90/10 组件选型规则
+优先复用以下 5 个已内置的旗舰动态模板（90% 镜头直接 JSON 填参，零报错、零排版翻车）：
+1. `ArchFlow`：自动网格排版 + 防穿模贝塞尔连线 + 持续流光光束 + 分步聚光灯（复杂架构首选，推荐 `mode="arch_pip"`）。
+2. `MetricImpact`：模糊缓入 + 等宽大数字高速滚动定格 + 涨跌标签 + 底部动态进度条（核心数据冲击首选）。
+3. `SplitCompare`：左右双列暗色对比板（左列“表象/误区”，右列“本质/重构”），支持逐行交错浮现。
+4. `StepLadder`：纵向 3–4 步拆解阶梯，带左侧动态生长进度轴，随口播节奏依次点亮当前步、柔化历史步。
+5. `CodeSpotlight`：暗色代码/终端演示窗，带行号与聚光灯高亮带，自动压暗非焦点代码行并展示底部批注。
+
+> **10% 定制逃生舱**：仅当某期有 1–2 个极特殊高光镜头确实无法套用上述 5 个模板时，才允许在 `src/custom/` 中编写定制 TSX 组件。规范与步骤见 `src/custom/README.md`，必须先阅读 `references/gold_standard_custom.tsx`，强制使用 `<SafeStage>` 与 `TOKENS`，并在 `src/Root.tsx` 注册（未注册的 composition 会被 `02_preflight_render.mjs` 直接拦下）。
+
+> **props 速查**：5 个模板的全部字段、取值范围与可直接照抄的 JSON 示例见 `docs/templates.md`。写分镜单前先读它，不要凭记忆猜字段名。
+
+> **内置定制组件（随仓库提供，直接填参用）**：`SourceDocCard` 原文摘录卡、`CapitalCompare` 双栏链路、`LatencyWall` 时延墙、`DepreciationFull` 折旧曲线+负值计费器、`BleedCard` 沉没成本、`PolicyShift` 政策三态卡、`QuoteFull` 全屏金句。字段见 `docs/components.md`，参考成片见 `examples/`。
+
+> **两种版式**：`arch_pip`（892×920，压暗成深色舞台 + 左下角圆角人像窗）与 `full`（1080×1920，整幅全屏，组件内部给底部字幕留空）。分镜单写 `mode` 即可，`03_ffmpeg_compose.py` 已支持全屏 0,0 贴片。
+
+> **节拍绑定**：分镜单可写 `beats: ["S31","S34","S36"]`（短句编号），preflight 自动换算成 `beatFrames` 注入 props（画面比台词早 0.12 秒）。组件里按 `beatFrames` 出场，不要手写秒数。
+
+---
+
+# 标准执行流（严格按序执行）
+
+### Step 0：环境自检（每次新建项目只做一次）
+```bash
+python -c "import faster_whisper, numpy, PIL; print('asr ok')"
+npm install
+```
+`faster-whisper` 缺失时执行 `pip install -r requirements.txt`；`node_modules` 缺失时第 3 步会直接报错。
+
+**所有命令必须在 skill 目录（含 `package.json` 的那层）下执行**，脚本里的 `work/`、`config.json` 都是相对当前工作目录解析的。
+
+离线/内网机器：ASR 默认先读本地 HF 缓存，缓存缺失才会联网（`hf-mirror.com`）。若无法下载权重，把 `config.json` 的 `asr.model_path` 指向一个本地 faster-whisper 模型目录（含 `model.bin` 的那层）即可完全离线。
+
+### Step 1：本地零成本 ASR 短句切分
+```bash
+python scripts/01_local_asr.py "<开拍粗剪视频路径.mp4>"
+```
+产出 `work/asr_segments.json`（按气口与词级时间戳切分为 2–4 秒带编号短句 `S01, S02...`）。
+
+- 音频用 ffmpeg 抽成 16k 单声道，再由 numpy 直读进模型（绕开 faster-whisper 与新版 PyAV 的 `metadata_errors` 不兼容）；
+- 若切出 0.2 秒的碎句（如单独一个「O」「的鬼」），把 `config.json` 的 `asr.merge_short_sec` 设成 `0.8` 重跑本步，碎句会并入前一句——**注意编号会变化，分镜单需重新绑定**。
+
+### Step 2：语义绑定并生成分镜单
+同时读取 `work/asr_segments.json` 与用户提供的口播原稿/动效策划，参考 `work/storyboard.example.json` 格式写出 `work/storyboard.json`。
+- 若用户在录口播时跳过原稿某段，则自动弃用该画中画；
+- 若用户临场补充了干货金句，可为对应 `Sxx` 增补一张 `top_card`；
+- 4 分钟口播建议安排 **8–14 个** 画中画镜头，相邻镜头之间至少间隔 2 秒喘息空间，避免视觉轰炸。
+
+### Step 3：类型强检 + 审片拼图（先审后渲，拒绝盲渲返工）
+```bash
+node scripts/02_preflight_render.mjs --preview
+```
+该命令会：
+1. 运行 `npx tsc --noEmit` 拦截任何代码报错；
+2. 校验所有 `start_seg` / `end_seg` 编号并解析为精确时间戳，自动处理镜头重叠；
+3. 校验 `composition` 是否已在 `src/Root.tsx` 注册、`mode` 是否合法、`fps` 是否为 30（写错会直接报错，而不是静默渲出空白卡）；
+4. 为每个镜头渲染 1 张主视觉展开帧（约 65% 进度帧），并自动拼成 `work/preview_grid.png`（每格顶部自带时间区间、模式与触发句标注）。
+
+**【人工确认卡点】**：将 `work/preview_grid.png` 展示给用户确认文案、排版与触发时机。若用户指出某张卡需修改，直接改 `work/storyboard.json` 后重跑 `--preview`。
+
+**审片必须先过一遍视觉模型**（禁止只靠像素统计或肉眼想象）：
+
+```powershell
+python -u C:\Users\benhu\.agents\skills\vision-ask\scripts\ask.py work\preview_grid.png `
+  -p "这是分镜审片图。逐格回答：1) 格子上方标注是否完整；2) 卡内文字有没有被裁切/溢出/重叠；3) 哪格最空、哪格最挤。按格子编号，只报看到的。" `
+  --max-tokens 1600
+```
+
+视觉模型报出的问题改完再跑 `--preview` 复看一次；模型说"没发现"才算过。
+
+### Step 4：增量并发渲染透明短片
+用户确认预览图无误后，执行：
+```bash
+node scripts/02_preflight_render.mjs --render
+```
+基于 MD5 内容哈希缓存，仅渲染新增或修改过的镜头，产出局部透明 ProRes 4444 短片至 `work/cache/`。
+
+缓存键 = `composition + renderProps + src 代码指纹`：改了模板 TSX 会自动失效重渲，不会悄悄复用旧画面。渲染子进程的 `TEMP/TMP` 被强制指到 `work/.tmp`，绕开 Windows 上「Remotion 自带 ffmpeg 写系统临时目录被拒（write EOF / Permission denied）」的坑。
+
+### Step 5：FFmpeg 准无损贴片 + 自动左下角缩人像
+```bash
+python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for_kaipai.mp4"
+```
+产出 `-crf 14` 准无损画质、Rec.709 色彩锁死、`-c:a copy` 音频零重编码的 `output_for_kaipai.mp4`，用户直接拖回开拍加字幕模板与 BGM 即可发布。
+
+脚本会额外做两件事：合成前用 `config.json` 的 `subtitle_no_fly_y` 断言动效底边未侵入字幕禁飞区（越界直接退出并提示调 `stage_y` / `pip_y` / `pip_size`）；源片无音轨时自动降级为 `-an` 而不是报错。
+
+**人像窗裁到头顶是常见翻车**：机位因人而异，别手猜 `x_ratio`/`y_ratio`。用视觉模型量一次：
+
+```bash
+python scripts/04_face_hint.py "<开拍粗剪视频路径.mp4>" --write   # 量出头部中心，写回 config.json
+python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for_kaipai.mp4"
+```
+
+`config.json` 的 `speaker_crop` 现在支持中心点写法：`{"center_x":0.57,"center_y":0.60,"size":0.95}`（`center_*` 是占比，`size` 是占画面宽度的比例）。旧的 `x_ratio/y_ratio/w_ratio` 仍然可用。
+
+### Step 6：成片抽帧复核（发布前最后一道）
+
+```powershell
+ffmpeg -y -ss <任一动效镜头中间秒数> -i output_for_kaipai.mp4 -frames:v 1 -vf "scale=720:-2" work\qa_final.jpg
+python -u C:\Users\benhu\.agents\skills\vision-ask\scripts\ask.py work\qa_final.jpg `
+  -p "逐条回答：1) 人脸是否完整；2) 人像窗与卡片是否重叠；3) 有没有文字被裁切；4) 底部字幕区是否干净。"
+```
+
+`arch_pip` 镜头还要单独放大看小人像窗（`--zoom` 或 `crop` 出小图再问），确认构图不偏上/偏下。

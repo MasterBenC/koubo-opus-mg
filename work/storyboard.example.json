@@ -1,0 +1,147 @@
+{
+  "fps": 30,
+  "concurrency": 4,
+  "items": [
+    {
+      "id": "clip_01",
+      "mode": "top_card",
+      "composition": "MetricImpact",
+      "start_seg": "S03",
+      "end_seg": "S05",
+      "props": {
+        "eyebrow": "EFFICIENCY JUMP",
+        "title": "4 分钟口播剪辑耗时压缩",
+        "value": 5,
+        "suffix": "min",
+        "deltaLabel": "原耗时 70+ min",
+        "progressPct": 92,
+        "accent": "emerald",
+        "subMetrics": [
+          {
+            "label": "渲染范围",
+            "value": "仅局部动效"
+          },
+          {
+            "label": "音频重编",
+            "value": "0 损耗直通"
+          },
+          {
+            "label": "安全区",
+            "value": "避让底部 1/4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clip_02",
+      "mode": "arch_pip",
+      "composition": "ArchFlow",
+      "start_seg": "S12",
+      "end_seg": "S17",
+      "props": {
+        "eyebrow": "CROSS-BORDER PENETRATION",
+        "headline": "看似三层隔离，其实一眼穿透",
+        "cols": 2,
+        "rows": 3,
+        "nodes": [
+          {
+            "id": "n1",
+            "col": 0,
+            "row": 0,
+            "colSpan": 2,
+            "badge": "实控人",
+            "title": "境内自然人股东",
+            "sub": "税务居民身份未做隔离",
+            "accent": "cyan",
+            "step": 0
+          },
+          {
+            "id": "n2",
+            "col": 0,
+            "row": 1,
+            "badge": "第一层",
+            "title": "BVI 壳公司",
+            "sub": "无实质经营人员与场所",
+            "accent": "cyan",
+            "step": 1
+          },
+          {
+            "id": "n3",
+            "col": 1,
+            "row": 1,
+            "badge": "第二层",
+            "title": "香港持股公司",
+            "sub": "仅持有银行金融账户",
+            "accent": "cyan",
+            "step": 1
+          },
+          {
+            "id": "n4",
+            "col": 0,
+            "row": 2,
+            "colSpan": 2,
+            "badge": "穿透结果",
+            "title": "CRS 消极非金融机构判定",
+            "sub": "余额与收益自动交换回境内",
+            "accent": "alert",
+            "step": 2
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "100% 持股",
+            "step": 1,
+            "accent": "cyan"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "全资控股",
+            "step": 1,
+            "accent": "cyan"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "实质穿透",
+            "step": 2,
+            "accent": "alert"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clip_03",
+      "mode": "top_card",
+      "composition": "SplitCompare",
+      "start_seg": "S24",
+      "end_seg": "S28",
+      "props": {
+        "eyebrow": "ARCHITECTURE SHIFT",
+        "headline": "为什么以前剪得慢还发糊",
+        "left": {
+          "tag": "旧流程",
+          "title": "Python 逐帧硬渲",
+          "accent": "alert",
+          "points": [
+            "逐帧算像素内存爆表",
+            "整条口播底片二次重压",
+            "靠提示词盲避字幕区"
+          ]
+        },
+        "right": {
+          "tag": "新流水线",
+          "title": "局部透明 + FFmpeg 贴片",
+          "accent": "emerald",
+          "points": [
+            "只渲 60 秒裁剪透明短片",
+            "CRF 14 准无损 + 音频直通",
+            "物理坐标死锁底部 1/4"
+          ]
+        }
+      }
+    }
+  ]
+}

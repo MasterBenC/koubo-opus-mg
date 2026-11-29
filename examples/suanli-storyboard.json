@@ -1,0 +1,333 @@
+{
+  "fps": 30,
+  "concurrency": 4,
+  "items": [
+    {
+      "id": "c01_source_doc",
+      "mode": "arch_pip",
+      "composition": "SourceDocCard",
+      "start_seg": "S03",
+      "end_seg": "S06",
+      "beats": [
+        "S03",
+        "S04",
+        "S05",
+        "S06"
+      ],
+      "props": {
+        "eyebrow": "SOURCE DOCUMENT · 央媒定调",
+        "masthead": "学习时报",
+        "dateText": "2025.11.25",
+        "headline": "央媒点名：这轮算力不能这么建",
+        "lines": [
+          {
+            "text": "算力供给要避免「一哄而上」",
+            "accent": "cyan",
+            "note": "定调"
+          },
+          {
+            "text": "地方平台企业盲目采购",
+            "accent": "cyan",
+            "note": "点名"
+          },
+          {
+            "text": "中低端算力芯片",
+            "accent": "cyan",
+            "note": "标的"
+          },
+          {
+            "text": "留下一堆债务，甚至闹出金融风险",
+            "accent": "alert",
+            "note": "风险"
+          }
+        ],
+        "source": "中央党校《学习时报》· 2025 年 11 月 25 日"
+      }
+    },
+    {
+      "id": "c02_capital_left",
+      "mode": "arch_pip",
+      "composition": "CapitalCompare",
+      "start_seg": "S11",
+      "end_seg": "S14",
+      "beats": [
+        "S11",
+        "S12",
+        "S13"
+      ],
+      "props": {
+        "eyebrow": "SAME WORD · DIFFERENT GAME",
+        "headline": "同样是抢算力，抢的压根不是同一种东西",
+        "phase": "left",
+        "left": {
+          "tag": "头部互联网大厂",
+          "nodes": [
+            {
+              "title": "最先进的卡",
+              "sub": "新一代旗舰算力"
+            },
+            {
+              "title": "大模型 + 真实客户",
+              "sub": "手里捏着需求"
+            },
+            {
+              "title": "正向现金流",
+              "sub": "开机即满负荷"
+            }
+          ]
+        },
+        "right": {
+          "tag": "地方平台公司",
+          "nodes": [
+            {
+              "title": "圈地 · 盖机房",
+              "sub": "先把门票抢到手"
+            },
+            {
+              "title": "中低端芯片",
+              "sub": "客户还没找到"
+            },
+            {
+              "title": "迭代淘汰",
+              "sub": "改造贵得离谱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c03_capital_both",
+      "mode": "arch_pip",
+      "composition": "CapitalCompare",
+      "start_seg": "S15",
+      "end_seg": "S21",
+      "beats": [
+        "S15",
+        "S16",
+        "S18",
+        "S20"
+      ],
+      "props": {
+        "eyebrow": "SAME WORD · DIFFERENT GAME",
+        "headline": "同样是抢算力，抢的压根不是同一种东西",
+        "phase": "both",
+        "left": {
+          "tag": "头部互联网大厂",
+          "nodes": [
+            {
+              "title": "最先进的卡",
+              "sub": "新一代旗舰算力"
+            },
+            {
+              "title": "大模型 + 真实客户",
+              "sub": "手里捏着需求"
+            },
+            {
+              "title": "正向现金流",
+              "sub": "开机即满负荷"
+            }
+          ]
+        },
+        "right": {
+          "tag": "地方平台公司",
+          "nodes": [
+            {
+              "title": "圈地 · 盖机房",
+              "sub": "先把门票抢到手"
+            },
+            {
+              "title": "中低端芯片",
+              "sub": "客户还没找到"
+            },
+            {
+              "title": "迭代淘汰",
+              "sub": "改造贵得离谱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c04_latency_wall",
+      "mode": "arch_pip",
+      "composition": "LatencyWall",
+      "start_seg": "S23",
+      "end_seg": "S27",
+      "beats": [
+        "S23",
+        "S24",
+        "S25",
+        "S27"
+      ],
+      "props": {
+        "eyebrow": "PHYSICS DOES NOT NEGOTIATE",
+        "headline": "业务要贴着用户跑，机房却建在几百公里外",
+        "items": [
+          {
+            "label": "金融交易",
+            "icon": "trade"
+          },
+          {
+            "label": "智能制造",
+            "icon": "factory"
+          },
+          {
+            "label": "车联网",
+            "icon": "car"
+          },
+          {
+            "label": "医疗诊断",
+            "icon": "medical"
+          }
+        ],
+        "wallLabel": "物理距离",
+        "wallSub": "时延墙",
+        "idleLabel": "只能吃灰"
+      }
+    },
+    {
+      "id": "c05_depreciation",
+      "mode": "full",
+      "composition": "DepreciationFull",
+      "start_seg": "S31",
+      "end_seg": "S38",
+      "beats": [
+        "S31",
+        "S34",
+        "S36",
+        "S37",
+        "S38"
+      ],
+      "props": {
+        "eyebrow": "DEPRECIATION · 折旧速度",
+        "title": "同样一笔钱，命完全不一样",
+        "greenLabel": "传统基建",
+        "greenNote": "20–30 年折旧 · 能抵押 · 能扛周期",
+        "redLabel": "智算中心",
+        "redNote": "3–5 年迭代归零 · 残值趋近于零",
+        "counterTitle": "电闸一合上，账单开始跳",
+        "tags": [
+          "电费",
+          "运维",
+          "融资利息"
+        ]
+      }
+    },
+    {
+      "id": "c06_sunk_cost",
+      "mode": "arch_pip",
+      "composition": "BleedCard",
+      "start_seg": "S44",
+      "end_seg": "S46",
+      "beats": [
+        "S44",
+        "S45",
+        "S46"
+      ],
+      "props": {
+        "eyebrow": "SUNK COST · 沉没成本",
+        "headline": "都是空着，一个还能抵押，一个每秒都在烧钱",
+        "leftTitle": "空置的厂房",
+        "leftWord": "呆账",
+        "leftNote": "钢筋水泥还立着 · 能抵押 · 能扛周期",
+        "rightTitle": "空转的智算中心",
+        "rightWord": "吞金兽",
+        "rightNote": "按秒扣费 · 停不下来 · 越等越亏",
+        "stamp": "按秒烧钱"
+      }
+    },
+    {
+      "id": "c07_policy_tighten",
+      "mode": "arch_pip",
+      "composition": "PolicyShift",
+      "start_seg": "S49",
+      "end_seg": "S51",
+      "beats": [
+        "S49",
+        "S50",
+        "S51"
+      ],
+      "props": {
+        "state": "tighten",
+        "eyebrow": "POLICY SHIFT · 政策风向",
+        "headline": "往后，低效算力项目基本没戏",
+        "stampText": "审批收紧"
+      }
+    },
+    {
+      "id": "c08_policy_switch",
+      "mode": "arch_pip",
+      "composition": "PolicyShift",
+      "start_seg": "S52",
+      "end_seg": "S55",
+      "beats": [
+        "S52",
+        "S53",
+        "S55"
+      ],
+      "props": {
+        "state": "switch",
+        "eyebrow": "POLICY SHIFT · 政策风向",
+        "headline": "别再举债买硬件，改成买算力",
+        "toggleLeft": "举债买卡",
+        "toggleRight": "买服务",
+        "services": [
+          "算力服务",
+          "算力银行",
+          "算力超市"
+        ]
+      }
+    },
+    {
+      "id": "c09_policy_network",
+      "mode": "arch_pip",
+      "composition": "PolicyShift",
+      "start_seg": "S56",
+      "end_seg": "S59",
+      "beats": [
+        "S56",
+        "S58",
+        "S59"
+      ],
+      "props": {
+        "state": "network",
+        "eyebrow": "POLICY SHIFT · 政策风向",
+        "headline": "下半场拼的是算电协同和一张网",
+        "networkSub": "算电协同 · 跨区域调度 · 把闲置算力卖出去"
+      }
+    },
+    {
+      "id": "c10_quote_full",
+      "mode": "full",
+      "composition": "QuoteFull",
+      "start_seg": "S61",
+      "end_seg": "S65",
+      "beats": [
+        "S61",
+        "S62",
+        "S63"
+      ],
+      "props": {
+        "eyebrow": "TAKEAWAY · 一句话",
+        "lines": [
+          {
+            "prefix": "基建时代，建起来就是",
+            "emphasis": "政绩",
+            "color": "muted"
+          },
+          {
+            "prefix": "算力时代，用起来才是",
+            "emphasis": "资产",
+            "color": "emerald"
+          },
+          {
+            "prefix": "用不起来，就是按秒计费的",
+            "emphasis": "负债",
+            "color": "alert"
+          }
+        ],
+        "watermark": "算力下半场 · 2025"
+      }
+    }
+  ]
+}
