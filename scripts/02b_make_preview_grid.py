@@ -3,7 +3,8 @@ import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-WORK_DIR = Path("work")
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WORK_DIR = REPO_ROOT / "work"
 
 
 def load_font(size: int):
@@ -87,6 +88,8 @@ def main():
         draw.text((x0 + 14, y0 + 42), tag, fill=(203, 213, 225), font=font_sub)
 
         still_path = Path(it["still_path"])
+        if not still_path.is_absolute():
+            still_path = REPO_ROOT / still_path
         if still_path.exists():
             im = Image.open(still_path).convert("RGBA")
             scale = min((cell_w - 20) / im.width, (img_max_h - 16) / im.height)

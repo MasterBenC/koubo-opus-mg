@@ -10,7 +10,13 @@
 
 ## 安装
 
-把整个目录放进你的 Agent skills 目录即可（例：`~/.agents/skills/koubo-opus-mg`）：
+推荐用 skills CLI 安装到你的 Agent skills 目录：
+
+```bash
+npx skills add MasterBenC/koubo-opus-mg
+```
+
+也可以手动 clone（例：`~/.agents/skills/koubo-opus-mg`）：
 
 ```bash
 git clone https://github.com/MasterBenC/koubo-opus-mg.git ~/.agents/skills/koubo-opus-mg
@@ -26,6 +32,8 @@ pip install -r requirements.txt
 npm install
 ```
 
+`02_preflight_render.mjs` 调用 Python 时优先读环境变量 `PYTHON_BIN`，未设置则自动探测 `python3` / `python`。
+
 ## 每次剪片 4 步走
 
 1. **本地零成本短句对轨**
@@ -33,7 +41,7 @@ npm install
    python scripts/01_local_asr.py "你的开拍粗剪.mp4"
    ```
 2. **让 Agent 对照 `work/asr_segments.json` + 口播原稿写出 `work/storyboard.json`**（可直接参考 `work/storyboard.example.json`）。
-3. **15 秒审片拼图 → 确认无误后增量渲染透明素材**
+3. **15 秒审片拼图 → 确认无误后增量缓存渲染透明素材**
    ```bash
    node scripts/02_preflight_render.mjs --preview
    # 看一眼 work/preview_grid.png 确认无误后：
@@ -49,17 +57,18 @@ npm install
 **模板**（JSON 填参即可，详见 `docs/templates.md`）
 `ArchFlow` 架构图 / `MetricImpact` 大数字 / `SplitCompare` 双栏 / `StepLadder` 步骤 / `CodeSpotlight` 代码窗
 
-**定制组件**（财经口播高频画面，详见 `docs/components.md`）
+**定制组件**（`src/custom/` 下 7 个组件为随仓库提供的**内置定制示例**，可直接填参用，详见 `docs/components.md`）
 `SourceDocCard` 原文摘录卡 / `CapitalCompare` 双栏链路对比 / `LatencyWall` 时延墙 /
 `DepreciationFull` 折旧曲线+负值计费器 / `BleedCard` 沉没成本 / `PolicyShift` 政策三态卡 / `QuoteFull` 全屏金句
 
 其中 `DepreciationFull` 与 `QuoteFull` 是 **full 模式**（1080×1920 整幅，不缩人像），
-其余走 `arch_pip`（左下角圆角人像窗 + 深色舞台）。
+其余 5 个定制组件走 `arch_pip`（左下角圆角人像窗 + 深色舞台）。
 
-## 两种版式（mode）
+## 三种版式（mode）
 
 | mode | 尺寸 | 用法 |
 |---|---|---|
+| `top_card` | 892×640 | 上半屏轻卡（`x=48, y=180`）：数字指标、短对比、步骤拆解、轻要点；原片人像保持全屏不遮挡 |
 | `arch_pip` | 892×920 | 卡片镜头：先把画面压暗成深色舞台，人像裁成左下角圆角窗，卡片停在中上屏 |
 | `full` | 1080×1920 | 全屏镜头：整幅盖住画面（折旧曲线、金句定格），组件内部自己给底部字幕留空 |
 
@@ -76,7 +85,9 @@ npm install
 ```
 
 ## 机位微调
-首次合成后若左下角圆角人像构图稍偏，调整 `config.json` 中的 `speaker_crop`（`x_ratio` / `y_ratio` / `w_ratio`），只需重跑第 4 步（约 30–50 秒），无需重渲任何动效。
+首次合成后若左下角圆角人像构图稍偏，调整 `config.json` 中的 `speaker_crop`：`center_x` / `center_y` 是头部中心占画面宽/高的比例，`size` 是裁切边长占画面宽度的比例。只需重跑第 4 步（约 30–50 秒），无需重渲任何动效。
+
+旧配置里的 `x_ratio` / `y_ratio` / `w_ratio` 仍然向后兼容；新配置建议统一用 `center_x` / `center_y` / `size`。
 
 ## 模型（ASR）
 优先级：`config.json` 的 `asr.model_path` → `work/models/<model_size>/` → HuggingFace 缓存 → 联网下载（`hf-mirror.com`）。
@@ -95,12 +106,15 @@ npm install
 
 也可以把模型目录放成 `work/models/small/`，留空 `model_path` 即自动识别。
 
+`asr.initial_prompt` 默认留空，不注入任何领域热词。需要做题材偏置时再按当期口播填写；算力专题的原热词示例保留在 `examples/suanli-initial-prompt.txt`，可复制改写。
+
 
 ## 示例：算力那期（10 个镜头 / 6 个台词锚点）
 
 `examples/` 是完整一期的可复用样板：
 
 - `suanli-storyboard.json`：原文摘录 → 双栏对比 → 时延墙 → 折旧曲线+计费器 → 沉没成本 → 政策三态 → 金句定格
+- `suanli-initial-prompt.txt`：算力专题的 ASR 领域热词参考（默认配置不启用，按需复制到 `config.json`）
 - `build_board.py`：读 `work/asr_segments.json`，用「台词前缀」自动解析短句编号并生成分镜单（换一期只改文案，不用手动对编号）
 - `preview.jpg`：对应的 10 格审片拼图
 

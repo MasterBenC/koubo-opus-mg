@@ -4,7 +4,9 @@ import sys
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-WORK_DIR = Path("work")
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = REPO_ROOT / "config.json"
+WORK_DIR = REPO_ROOT / "work"
 CACHE_DIR = WORK_DIR / "cache"
 
 # 与 src/tokens.ts 的 TOKENS.stage 保持一致（1080×1920 基准下的渲染尺寸，单位 px）
@@ -97,7 +99,7 @@ def compose(video_path: Path, output_path: Path):
         sys.exit(1)
 
     board = read_json(resolved_path)
-    cfg = read_json(Path("config.json")) if Path("config.json").exists() else {}
+    cfg = read_json(CONFIG_PATH) if CONFIG_PATH.exists() else {}
 
     vid_w, vid_h, fps = probe_video(video_path)
     ratio = vid_w / 1080.0  # 自动等比兼容 1080p 与 4K 竖屏源片
@@ -190,6 +192,8 @@ def compose(video_path: Path, output_path: Path):
     # 叠放所有裁剪后的透明 ProRes 4444 动效短片
     for idx, it in enumerate(items, start=1):
         mov_path = Path(it["mov_path"])
+        if not mov_path.is_absolute():
+            mov_path = REPO_ROOT / mov_path
         if not mov_path.exists():
             print(f"缺少透明素材: {mov_path}，请先运行 02_preflight_render.mjs --render")
             sys.exit(1)

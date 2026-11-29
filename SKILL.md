@@ -13,7 +13,7 @@ description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗�
 2. **严禁使用时间驱动动画。** 任何 TSX 组件内禁止出现 CSS `transition`、`@keyframes`、`setInterval`、`requestAnimationFrame`。所有位移、阻尼、模糊、SVG 描边必须严格由 `useCurrentFrame()` + `spring()` / `interpolate()` 驱动。
 3. **严禁裁剪或修改开拍粗剪原片的时间轴，严禁烧录字幕，严禁添加 BGM。**
 4. **严禁肉眼估算或手写秒数。** `work/storyboard.json` 中所有动效的起止点必须引用 `work/asr_segments.json` 的短句编号（`start_seg` / `end_seg`）。用户脱稿改词时，按**语义**绑定编号，并严格以**口播原稿**修正 ASR 识别出的专业术语错别字（绝不能把错别字印上画面）。
-5. **严禁侵入屏幕底部 1/4 字幕禁飞区（1080×1920 基准下 `Y >= 1440px`）。** 所有组件外层必须包裹 `<SafeStage mode="top_card" | "arch_pip">`，禁止修改画布尺寸。
+5. **严禁侵入屏幕底部 1/4 字幕禁飞区（1080×1920 基准下 `Y >= 1440px`）。** 所有组件外层必须包裹 `<SafeStage mode="top_card" | "arch_pip" | "full">`，禁止修改画布尺寸。
 6. **严禁手写复杂 SVG 路径坐标。** 架构图、资金流向、业务穿透图必须优先使用 `ArchFlow` 声明式网格引擎（通过 `col`/`row` 和 `edges` 描述拓扑），避免贝塞尔箭头穿模。
 
 ---
@@ -23,9 +23,10 @@ description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗�
 - **配色锁死**：仅允许使用 `src/tokens.ts` 中的暗色极简体系——深海玄黑底、冰青 `#38BDF8`（信息主色）、翠绿 `#10B981`（高亮/正向结果）、珊瑚红 `#F43F5E`（仅用于亏损/风险警告，极克制使用）。**严禁白底、严禁土金色/亮黄渐变、严禁超过 1px 的高饱和霓虹硬边框。**
 - **禁用 Emoji**：商业/金融/科技卡片内严禁出现任何 Emoji（如 🚀🔥💡✅），保持冷静专业的视觉克制感。
 - **信息密度红线**：动效是帮观众秒懂结构的，不是把口播稿抄到屏幕上。单卡主标题不超过 **12 字**；每条要点不超过 **18 字**；单卡最多 **4 个核心要点**；架构图节点标题不超过 **8 字**。
-- **双镜头模式决策**：
+- **三种版式决策**：
   - `top_card`（`892×640`，停靠上半屏 `x=48, y=180`）：用于数字指标、短对比、步骤拆解、轻要点卡。原片人像保持全屏不被遮挡。
   - `arch_pip`（`892×920`，停靠中上屏 `x=48, y=180`）：用于复杂架构图、多层链路穿透、长代码块演示。FFmpeg 会自动将原片压暗为深蓝暗房，并将口播人像裁切为圆角悬浮小窗停靠在视觉左下角（`x=48, y=1130`，紧贴底部 1/4 字幕区上方）。
+  - `full`（`1080×1920`，整幅 `x=0, y=0`）：用于折旧曲线、全屏金句、需要占满画面的高光镜头；不缩人像，组件内部必须自己给底部字幕区留空。
 
 ---
 
@@ -43,7 +44,7 @@ description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗�
 
 > **内置定制组件（随仓库提供，直接填参用）**：`SourceDocCard` 原文摘录卡、`CapitalCompare` 双栏链路、`LatencyWall` 时延墙、`DepreciationFull` 折旧曲线+负值计费器、`BleedCard` 沉没成本、`PolicyShift` 政策三态卡、`QuoteFull` 全屏金句。字段见 `docs/components.md`，参考成片见 `examples/`。
 
-> **两种版式**：`arch_pip`（892×920，压暗成深色舞台 + 左下角圆角人像窗）与 `full`（1080×1920，整幅全屏，组件内部给底部字幕留空）。分镜单写 `mode` 即可，`03_ffmpeg_compose.py` 已支持全屏 0,0 贴片。
+> **三种版式速记**：`top_card`（892×640，上半屏轻卡，人像全屏不遮挡）、`arch_pip`（892×920，压暗成深色舞台 + 左下角圆角人像窗）、`full`（1080×1920，整幅全屏，组件内部给底部字幕留空）。分镜单写 `mode` 即可，`03_ffmpeg_compose.py` 已支持全屏 0,0 贴片。
 
 > **节拍绑定**：分镜单可写 `beats: ["S31","S34","S36"]`（短句编号），preflight 自动换算成 `beatFrames` 注入 props（画面比台词早 0.12 秒）。组件里按 `beatFrames` 出场，不要手写秒数。
 
@@ -58,7 +59,7 @@ npm install
 ```
 `faster-whisper` 缺失时执行 `pip install -r requirements.txt`；`node_modules` 缺失时第 3 步会直接报错。
 
-**所有命令必须在 skill 目录（含 `package.json` 的那层）下执行**，脚本里的 `work/`、`config.json` 都是相对当前工作目录解析的。
+**所有命令都建议在 skill 目录（含 `package.json` 的那层）下执行**；脚本已基于自身位置定位仓库根目录，因此从其他 CWD 调用也能找到 `work/` 与 `config.json`。
 
 离线/内网机器：ASR 默认先读本地 HF 缓存，缓存缺失才会联网（`hf-mirror.com`）。若无法下载权重，把 `config.json` 的 `asr.model_path` 指向一个本地 faster-whisper 模型目录（含 `model.bin` 的那层）即可完全离线。
 
@@ -82,9 +83,9 @@ python scripts/01_local_asr.py "<开拍粗剪视频路径.mp4>"
 node scripts/02_preflight_render.mjs --preview
 ```
 该命令会：
-1. 运行 `npx tsc --noEmit` 拦截任何代码报错；
+1. 运行 `tsc --noEmit` 拦截任何代码报错；
 2. 校验所有 `start_seg` / `end_seg` 编号并解析为精确时间戳，自动处理镜头重叠；
-3. 校验 `composition` 是否已在 `src/Root.tsx` 注册、`mode` 是否合法、`fps` 是否为 30（写错会直接报错，而不是静默渲出空白卡）；
+3. 校验 `composition` 是否已在 `src/Root.tsx` 注册、`mode` 是否合法、`fps` 是否为 30、每个 `item.id` 是否只含字母/数字/下划线/短横线（写错会直接报错，而不是静默渲出空白卡或让 id 穿越目录）；
 4. 为每个镜头渲染 1 张主视觉展开帧（约 65% 进度帧），并自动拼成 `work/preview_grid.png`（每格顶部自带时间区间、模式与触发句标注）。
 
 **【人工确认卡点】**：将 `work/preview_grid.png` 展示给用户确认文案、排版与触发时机。若用户指出某张卡需修改，直接改 `work/storyboard.json` 后重跑 `--preview`。
@@ -100,7 +101,7 @@ node scripts/02_preflight_render.mjs --preview
 
 视觉模型报出的问题改完再跑 `--preview` 复看一次；模型说"没发现"才算过。
 
-### Step 4：增量并发渲染透明短片
+### Step 4：增量缓存渲染透明短片
 用户确认预览图无误后，执行：
 ```bash
 node scripts/02_preflight_render.mjs --render
@@ -117,7 +118,7 @@ python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for
 
 脚本会额外做两件事：合成前用 `config.json` 的 `subtitle_no_fly_y` 断言动效底边未侵入字幕禁飞区（越界直接退出并提示调 `stage_y` / `pip_y` / `pip_size`）；源片无音轨时自动降级为 `-an` 而不是报错。
 
-**人像窗裁到头顶是常见翻车**：机位因人而异，别手猜 `x_ratio`/`y_ratio`。用视觉模型量一次：
+**人像窗裁到头顶是常见翻车**：机位因人而异，别手猜 `center_x` / `center_y`。用视觉模型量一次：
 
 ```bash
 python scripts/04_face_hint.py "<开拍粗剪视频路径.mp4>" --write   # 量出头部中心，写回 config.json
@@ -126,10 +127,12 @@ python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for
 
 `config.json` 的 `speaker_crop` 现在支持中心点写法：`{"center_x":0.57,"center_y":0.60,"size":0.95}`（`center_*` 是占比，`size` 是占画面宽度的比例）。旧的 `x_ratio/y_ratio/w_ratio` 仍然可用。
 
+未配置 `--vision-cmd` / `VISION_CLI` 时，`04_face_hint.py` 会保留抽帧图片（`work/face_hint_frame.jpg`）并打印手动改 `center_x` / `center_y` / `size` 的指引，正常退出，不会报错中断。
+
 ### Step 6：成片抽帧复核（发布前最后一道）
 
-```powershell
-ffmpeg -y -ss <任一动效镜头中间秒数> -i output_for_kaipai.mp4 -frames:v 1 -vf "scale=720:-2" work\qa_final.jpg
+```bash
+ffmpeg -y -ss <任一动效镜头中间秒数> -i output_for_kaipai.mp4 -frames:v 1 -vf "scale=720:-2" work/qa_final.jpg
 # 再用视觉模型看这张图，逐条问：1) 人脸是否完整；2) 人像窗与卡片是否重叠；
 # 3) 有没有文字被裁切；4) 底部字幕区是否干净。
 ```

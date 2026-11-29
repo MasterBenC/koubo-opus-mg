@@ -11,6 +11,10 @@ from faster_whisper import WhisperModel
 # 默认走国内镜像下载首次权重，下载一次后全程离线可用
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = REPO_ROOT / "config.json"
+WORK_DIR = REPO_ROOT / "work"
+
 
 def load_wav_16k(wav_path: Path) -> np.ndarray:
     """自己读 16k 单声道 PCM，绕开 PyAV —— 新版 av 删了 faster-whisper 依赖的
@@ -25,10 +29,9 @@ def load_wav_16k(wav_path: Path) -> np.ndarray:
 
 
 def load_config():
-    cfg_path = Path("config.json")
-    if cfg_path.exists():
+    if CONFIG_PATH.exists():
         # utf-8-sig: 兼容带 BOM 的 config.json
-        return json.loads(cfg_path.read_text(encoding="utf-8-sig")).get("asr", {})
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig")).get("asr", {})
     return {}
 
 
@@ -95,19 +98,17 @@ def main():
     max_chars = int(asr_cfg.get("max_seg_chars", 22))
     pause_sec = float(asr_cfg.get("pause_split_sec", 0.35))
     merge_short_sec = float(asr_cfg.get("merge_short_sec", 0.0))
-    initial_prompt = asr_cfg.get(
-        "initial_prompt",
-        "以下是简体中文商业架构、AI科技与跨境金融干货口播内容。",
-    )
+    # 默认留空 = 不加领域热词偏置；需要时再按当期题材填写。
+    initial_prompt = asr_cfg.get("initial_prompt", "") or None
     # 可选：直接指向本地模型目录（离线机器 / HF 下载被限流时用）
     # 优先级：config.asr.model_path > work/models/<model_size> > HF 缓存 > 联网下载
     model_path = asr_cfg.get("model_path") or ""
-    local_default = Path("work") / "models" / str(model_size)
+    local_default = WORK_DIR / "models" / str(model_size)
     if not model_path and (local_default / "model.bin").exists():
         model_path = str(local_default)
 
-    work_dir = Path("work")
-    work_dir.mkdir(exist_ok=True)
+    work_dir = WORK_DIR
+    work_dir.mkdir(parents=True, exist_ok=True)
     wav_path = work_dir / "temp_asr.wav"
 
     print(f"[1/2] 抽取音频流: {video_path.name}")

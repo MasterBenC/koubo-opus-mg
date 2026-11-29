@@ -1,41 +1,128 @@
 import crypto from 'node:crypto';
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const args = new Set(process.argv.slice(2));
-const modePreview = args.has('--preview');
-const modeRender = args.has('--render') || !modePreview;
-
-const WORK_DIR = path.resolve('work');
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
+const WORK_DIR = path.join(ROOT_DIR, 'work');
 const CACHE_DIR = path.join(WORK_DIR, 'cache');
 const PROPS_DIR = path.join(WORK_DIR, 'props');
 const STILLS_DIR = path.join(WORK_DIR, 'stills');
 const RENDER_TMP = path.join(WORK_DIR, '.tmp');
+const SEG_PATH = path.join(WORK_DIR, 'asr_segments.json');
+const ITEM_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
-// Remotion 会把自己 bundle 的 ffmpeg 中间产物写到 os.tmpdir()；某些 Windows 环境下
-// 系统 TEMP 会因 ACL / 安全软件拦截而 "Permission denied"（表现为 write EOF）。
-// 强制把子进程的 TEMP 指到项目内，彻底绕开这个坑。
-fs.mkdirSync(RENDER_TMP, { recursive: true });
-process.env.TEMP = RENDER_TMP;
-process.env.TMP = RENDER_TMP;
+const rawArgs = process.argv.slice(2);
+const flags = new Set(rawArgs);
+const modePreview = flags.has('--preview');
+const modeCheck = flags.has('--check');
+const modeRender = flags.has('--render') || (!modePreview && !modeCheck);
 
-fs.mkdirSync(CACHE_DIR, { recursive: true });
-fs.mkdirSync(PROPS_DIR, { recursive: true });
-fs.mkdirSync(STILLS_DIR, { recursive: true });
-
-function run(cmd) {
-  execSync(cmd, { stdio: 'inherit', shell: true });
+// --check 只做分镜单结构校验，供 smoke_test 和手工排错使用，不触发 tsc / 渲染。
+function argValue(name) {
+  const i = rawArgs.indexOf(name);
+  if (i >= 0) {
+    const value = rawArgs[i + 1];
+    if (!value || value.startsWith('--')) throw new Error(`${name} 缺少路径参数`);
+    return value;
+  }
+  const prefix = `${name}=`;
+  const hit = rawArgs.find((arg) => arg.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : undefined;
 }
+
+const boardArg = argValue('--storyboard');
+const BOARD_PATH = boardArg ? path.resolve(boardArg) : path.join(WORK_DIR, 'storyboard.json');
 
 function readJson(file) {
   // 去掉 BOM：PowerShell / 记事本写出的 json 常见
   return JSON.parse(fs.readFileSync(file, 'utf-8').replace(/^\uFEFF/, ''));
 }
 
+function validateBoard(board) {
+  if (!board || typeof board !== 'object' || !Array.isArray(board.items)) {
+    throw new Error('storyboard 必须是对象，且包含 items 数组');
+  }
+  if (board.items.length === 0) {
+    throw new Error('storyboard.items 不能为空');
+  }
+
+  const seen = new Set();
+  board.items.forEach((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error(`非法 item: items[${index}] 必须是对象`);
+    }
+    // id 会直接拼进 props/stills/cache 的文件名，必须从源头堵死路径穿越。
+    if (typeof item.id !== 'string' || !ITEM_ID_RE.test(item.id)) {
+      throw new Error(
+        `非法 item.id: items[${index}] -> ${JSON.stringify(item.id)}` +
+          `（只允许 /^[a-zA-Z0-9_-]+$/，禁止斜杠、点号等路径穿越字符）`
+      );
+    }
+    if (seen.has(item.id)) {
+      throw new Error(`重复 item.id: "${item.id}"`);
+    }
+    seen.add(item.id);
+
+    if (item.mode !== undefined && !VALID_MODES.has(item.mode)) {
+      throw new Error(`非法 mode: item=${item.id} -> "${item.mode}"（只允许 top_card / arch_pip / full）`);
+    }
+    if (typeof item.composition !== 'string' || !item.composition) {
+      throw new Error(`缺少 composition: item=${item.id}`);
+    }
+    if (typeof item.start_seg !== 'string' || typeof item.end_seg !== 'string') {
+      throw new Error(`缺少 start_seg / end_seg: item=${item.id}`);
+    }
+  });
+}
+
+function run(command, commandArgs, label) {
+  const result = spawnSync(command, commandArgs, {
+    cwd: ROOT_DIR,
+    env: process.env,
+    shell: false,
+    stdio: 'inherit',
+  });
+  if (result.error) {
+    throw new Error(`无法启动 ${label}: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`${label} 失败（退出码 ${result.status ?? 'unknown'}）`);
+  }
+}
+
+function runNode(cliPath, cliArgs, label) {
+  if (!fs.existsSync(cliPath)) {
+    throw new Error(`缺少 ${path.relative(ROOT_DIR, cliPath)}，请先在仓库根目录执行 npm install`);
+  }
+  run(process.execPath, [cliPath, ...cliArgs], label);
+}
+
+function canRun(command) {
+  const result = spawnSync(command, ['--version'], { shell: false, stdio: 'ignore' });
+  return !result.error && result.status === 0;
+}
+
+function resolvePython() {
+  const configured = (process.env.PYTHON_BIN || '').trim();
+  if (configured) {
+    if (!canRun(configured)) {
+      throw new Error(`PYTHON_BIN 不可用: ${configured}`);
+    }
+    return configured;
+  }
+  for (const candidate of ['python3', 'python']) {
+    if (canRun(candidate)) return candidate;
+  }
+  throw new Error('未找到 Python 解释器，请安装 Python 3 或设置环境变量 PYTHON_BIN');
+}
+
 // 从 src/ 里扫描已注册的 <Composition id="...">，提前拦住 composition 名写错
 function registeredCompositions() {
   const ids = new Set();
+  const srcDir = path.join(ROOT_DIR, 'src');
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
@@ -46,7 +133,7 @@ function registeredCompositions() {
       }
     }
   };
-  walk(path.resolve('src'));
+  walk(srcDir);
   return ids;
 }
 
@@ -59,30 +146,50 @@ function sourceFingerprint() {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (/\.(tsx?|json)$/.test(e.name)) {
-        h.update(path.relative(process.cwd(), p));
+        h.update(path.relative(ROOT_DIR, p).replace(/\\/g, '/'));
         h.update(fs.readFileSync(p));
       }
     }
   };
-  walk(path.resolve('src'));
+  walk(path.join(ROOT_DIR, 'src'));
   return h.digest('hex').slice(0, 8);
 }
 
-if (!fs.existsSync(path.resolve('node_modules'))) {
-  throw new Error('缺少 node_modules，请先在 skill 目录执行 npm install');
+const VALID_MODES = new Set(['top_card', 'arch_pip', 'full']);
+
+if (!fs.existsSync(BOARD_PATH)) {
+  throw new Error(`缺少 ${path.relative(ROOT_DIR, BOARD_PATH)}，请先按 work/storyboard.example.json 写出分镜单`);
+}
+const board = readJson(BOARD_PATH);
+validateBoard(board);
+
+if (modeCheck) {
+  console.log(`[check] ${path.relative(ROOT_DIR, BOARD_PATH)} 结构合法：${board.items.length} 个镜头`);
+  process.exit(0);
+}
+
+// Remotion 会把自己 bundle 的 ffmpeg 中间产物写到 os.tmpdir()；某些 Windows 环境下
+// 系统 TEMP 会因 ACL / 安全软件拦截而 "Permission denied"（表现为 write EOF）。
+// 强制把子进程的 TEMP 指到项目内，彻底绕开这个坑。
+fs.mkdirSync(RENDER_TMP, { recursive: true });
+process.env.TEMP = RENDER_TMP;
+process.env.TMP = RENDER_TMP;
+
+fs.mkdirSync(CACHE_DIR, { recursive: true });
+fs.mkdirSync(PROPS_DIR, { recursive: true });
+fs.mkdirSync(STILLS_DIR, { recursive: true });
+
+if (!fs.existsSync(path.join(ROOT_DIR, 'node_modules'))) {
+  throw new Error('缺少 node_modules，请先在仓库根目录执行 npm install');
 }
 
 console.log('[1/3] 执行 TypeScript 类型强检 (tsc --noEmit)...');
-run('npx tsc --noEmit');
+runNode(path.join(ROOT_DIR, 'node_modules', 'typescript', 'bin', 'tsc'), ['--noEmit'], 'tsc --noEmit');
 
-const segPath = path.join(WORK_DIR, 'asr_segments.json');
-const boardPath = path.join(WORK_DIR, 'storyboard.json');
-if (!fs.existsSync(segPath)) throw new Error('缺少 work/asr_segments.json，请先运行 01_local_asr.py');
-if (!fs.existsSync(boardPath)) throw new Error('缺少 work/storyboard.json');
+if (!fs.existsSync(SEG_PATH)) throw new Error('缺少 work/asr_segments.json，请先运行 01_local_asr.py');
 
-const segments = readJson(segPath);
+const segments = readJson(SEG_PATH);
 const segMap = Object.fromEntries(segments.map((s) => [s.id, s]));
-const board = readJson(boardPath);
 
 const FPS = board.fps || 30;
 const CONCURRENCY = board.concurrency || 4;
@@ -93,16 +200,13 @@ if (FPS !== 30) {
 }
 
 const comps = registeredCompositions();
-const VALID_MODES = new Set(['top_card', 'arch_pip', 'full']);
+const REMOTION_CLI = path.join(ROOT_DIR, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
 
 for (const item of board.items) {
   if (!comps.has(item.composition)) {
     throw new Error(
       `未注册的 composition: item=${item.id} -> "${item.composition}"（已注册: ${[...comps].join(', ')}）`
     );
-  }
-  if (item.mode && !VALID_MODES.has(item.mode)) {
-    throw new Error(`非法 mode: item=${item.id} -> "${item.mode}"（只允许 top_card / arch_pip / full）`);
   }
 }
 
@@ -182,38 +286,49 @@ if (modePreview) {
     }
     const sampleFrame = Math.min(item.duration_frames - 10, Math.floor(item.duration_frames * 0.65));
     console.log(`  [截帧] ${item.id} (${item.composition}, frame=${sampleFrame})...`);
-    run([
-      'npx remotion still src/index.ts',
-      item.composition,
-      `"${item.still_path}"`,
-      `--props="${item.props_path}"`,
-      `--frame=${Math.max(0, sampleFrame)}`,
-    ].join(' '));
+    runNode(
+      REMOTION_CLI,
+      [
+        'still',
+        'src/index.ts',
+        item.composition,
+        item.still_path,
+        `--props=${item.props_path}`,
+        `--frame=${Math.max(0, sampleFrame)}`,
+      ],
+      `remotion still ${item.id}`
+    );
   }
   console.log('[3/3] 拼装审片大图 work/preview_grid.png...');
-  run('python scripts/02b_make_preview_grid.py');
+  const python = resolvePython();
+  run(python, [path.join(ROOT_DIR, 'scripts', '02b_make_preview_grid.py')], '审片拼图生成');
   console.log('完成！请先查看 work/preview_grid.png 确认文案与对轨，确认后运行 --render。');
 }
 
 if (modeRender) {
-  console.log('[2/3] 增量并发渲染透明 ProRes 4444 短片...');
+  console.log('[2/3] 增量缓存渲染透明 ProRes 4444 短片...');
   for (const item of board.items) {
     if (fs.existsSync(item.mov_path)) {
       console.log(`  [缓存命中跳过] ${item.id} (${item.mode})`);
       continue;
     }
     console.log(`  [渲染中] ${item.id} (${item.composition}, ${item.duration_sec}s)...`);
-    run([
-      'npx remotion render src/index.ts',
-      item.composition,
-      `"${item.mov_path}"`,
-      `--props="${item.props_path}"`,
-      '--codec=prores',
-      '--prores-profile=4444',
-      '--image-format=png',
-      '--pixel-format=yuva444p10le',
-      `--concurrency=${CONCURRENCY}`,
-    ].join(' '));
+    runNode(
+      REMOTION_CLI,
+      [
+        'render',
+        'src/index.ts',
+        item.composition,
+        item.mov_path,
+        `--props=${item.props_path}`,
+        '--codec=prores',
+        '--prores-profile=4444',
+        '--image-format=png',
+        '--pixel-format=yuva444p10le',
+        `--concurrency=${CONCURRENCY}`,
+      ],
+      `remotion render ${item.id}`
+    );
   }
   console.log('[3/3] 全部透明短片就绪 -> work/storyboard.resolved.json');
 }

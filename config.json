@@ -10,8 +10,8 @@
     "comment_merge": "设成 0.8 会把 0.2 秒碎句并入前一句；注意短句编号会变，分镜单要重新绑定",
     "comment_model_path": "留空=自动（work/models/<model_size> → HF 缓存 → 联网）；离线机器指向本地 faster-whisper 模型目录（含 model.bin 的那层）",
     "model_path": "",
-    "comment_initial_prompt": "按当期题材改写，喂给 whisper 做领域偏置（不要用错别字，它会照抄）",
-    "initial_prompt": "以下是简体中文商业科技口播，涉及算力中心、数据中心、东数西算、PUE、绿电、融资租赁、地方债、折旧。"
+    "comment_initial_prompt": "默认留空；可按当期题材填写领域热词做偏置（不要用错别字）。算力专题示例见 examples/suanli-initial-prompt.txt",
+    "initial_prompt": ""
   },
   "speaker_crop": {
     "center_x": 0.5,
