@@ -1,6 +1,10 @@
 node_modules/
 work/*
 !work/storyboard.example.json
+!work/media_manifest.example.json
+work/media/
+work/media_manifest.json
+public/media/
 
 # 渲染产物 / 中间件
 work/cache/

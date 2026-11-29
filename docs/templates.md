@@ -200,9 +200,61 @@
 
 ---
 
+## 6. NewsSpotlight（`top_card` / `arch_pip`）· 新闻截图特写
+
+新闻截图实物 + CameraRig 缓慢推进 + HighlighterMark 划重点。截图放 `work/media/`，
+`src` 写本地路径时 preflight 会自动复制到 `public/media/` 并改用 `staticFile`。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `src` | string | ✔ | `work/media/...`、`public/` 相对路径、data URI 或 http URL |
+| `sourceName` | string | | 来源角标 |
+| `publishDate` | string | | 日期角标，建议 `YYYY-MM-DD` |
+| `headline` | string | | 底部标题 |
+| `highlights` | NewsHighlight[] | | 0–1 归一化框选；字段 `x/y/w/h/label/accent/mode/startFrame` |
+| `cameraZoom` | number | | 推进终点缩放，默认 1.18 |
+| `focusX` / `focusY` | number | | 镜头焦点，默认取第一个 highlight 的中心 |
+
+```json
+{
+  "id": "clip_04",
+  "mode": "top_card",
+  "composition": "NewsSpotlight",
+  "start_seg": "S31",
+  "end_seg": "S35",
+  "props": {
+    "src": "work/media/news_001.png",
+    "sourceName": "学习时报",
+    "publishDate": "2025-11-25",
+    "headline": "央媒点名：这轮算力不能这么建",
+    "highlights": [
+      { "x": 0.12, "y": 0.24, "w": 0.6, "h": 0.16, "label": "一哄而上", "accent": "alert" }
+    ]
+  }
+}
+```
+
+---
+
+## 7. BrollHud（`top_card` / `arch_pip`）· B-roll 透明前景
+
+纯透明 HUD，不铺底色。B-roll 由 `03_ffmpeg_compose.py` 在 FFmpeg 层先合成，
+本组件只负责微光圆角框、左上角「资料画面 / 来源 · 日期」角标和可选关键词条。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `badgeLabel` | string | | 左上角角标，默认「资料画面」 |
+| `sourceName` | string | | 来源名称 |
+| `publishDate` | string | | 日期 |
+| `keywords` | string[] | | 底部关键词条，最多 4 个 |
+
+分镜项还要声明 `broll_video`、`broll_fit`、`broll_fade`，见 `README.md`。
+
+---
+
 ## 10% 定制组件
 
-确认 5 个模板都套不上时，才写定制组件：
+确认 7 个模板都套不上时，才写定制组件：
 
 1. 复制 `references/gold_standard_custom.tsx` 到 `src/custom/YourName.tsx`；
 2. 把 import 前缀 `../src/` 改成 `../`（`../primitives/SafeStage`、`../tokens`）；

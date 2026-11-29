@@ -142,6 +142,51 @@
           ]
         }
       }
+    },
+    {
+      "id": "clip_04",
+      "mode": "top_card",
+      "composition": "NewsSpotlight",
+      "start_seg": "S31",
+      "end_seg": "S35",
+      "props": {
+        "src": "work/media/example_news.png",
+        "kicker": "NEWS EVIDENCE",
+        "sourceName": "学习时报",
+        "publishDate": "2025-11-25",
+        "headline": "央媒点名：这轮算力不能这么建",
+        "highlights": [
+          {
+            "x": 0.12,
+            "y": 0.24,
+            "w": 0.6,
+            "h": 0.16,
+            "label": "一哄而上",
+            "accent": "alert",
+            "mode": "both"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clip_05",
+      "mode": "arch_pip",
+      "composition": "BrollHud",
+      "start_seg": "S37",
+      "end_seg": "S40",
+      "broll_video": "work/media/example_broll.mp4",
+      "broll_fit": "crop",
+      "broll_fade": 0.35,
+      "props": {
+        "badgeLabel": "资料画面",
+        "sourceName": "央视新闻",
+        "publishDate": "2025-11-20",
+        "keywords": [
+          "算力中心",
+          "上架率",
+          "折旧"
+        ]
+      }
     }
   ]
 }

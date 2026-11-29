@@ -5,6 +5,8 @@ import { CodeSpotlight, CodeSpotlightProps } from './templates/CodeSpotlight';
 import { MetricImpact, MetricImpactProps } from './templates/MetricImpact';
 import { SplitCompare, SplitCompareProps } from './templates/SplitCompare';
 import { StepLadder, StepLadderProps } from './templates/StepLadder';
+import { NewsSpotlight, NewsSpotlightProps } from './templates/NewsSpotlight';
+import { BrollHud, BrollHudProps } from './templates/BrollHud';
 import { BleedCard } from './custom/BleedCard';
 import { CapitalCompare } from './custom/CapitalCompare';
 import { DepreciationFull } from './custom/DepreciationFull';
@@ -151,6 +153,41 @@ export const RemotionRoot: React.FC = () => {
         height={TOKENS.stage.full.height}
         calculateMetadata={dynamicMeta}
         defaultProps={{ mode: 'full' }}
+      />
+
+      <Composition
+        id="NewsSpotlight"
+        component={NewsSpotlight as React.FC<any>}
+        durationInFrames={240}
+        fps={30}
+        width={TOKENS.stage.top_card.width}
+        height={TOKENS.stage.top_card.height}
+        calculateMetadata={dynamicMeta}
+        defaultProps={{
+          mode: 'top_card',
+          src: '',
+          sourceName: '来源',
+          publishDate: '',
+          headline: '新闻实证',
+          highlights: [],
+        } as NewsSpotlightProps}
+      />
+
+      <Composition
+        id="BrollHud"
+        component={BrollHud as React.FC<any>}
+        durationInFrames={240}
+        fps={30}
+        width={TOKENS.stage.arch_pip.width}
+        height={TOKENS.stage.arch_pip.height}
+        calculateMetadata={dynamicMeta}
+        defaultProps={{
+          mode: 'arch_pip',
+          badgeLabel: '资料画面',
+          sourceName: '来源',
+          publishDate: '',
+          keywords: [],
+        } as BrollHudProps}
       />
     </>
   );

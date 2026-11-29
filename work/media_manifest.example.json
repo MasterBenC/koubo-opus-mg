@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "example_news",
+      "type": "image",
+      "source_name": "学习时报",
+      "source_url": "https://example.com/news/example",
+      "publish_date": "2025-11-25",
+      "local_path": "work/media/example_news.png"
+    },
+    {
+      "id": "example_broll",
+      "type": "video",
+      "source_name": "央视新闻",
+      "source_url": "https://example.com/video/example",
+      "publish_date": "2025-11-20",
+      "local_path": "work/media/example_broll.mp4"
+    }
+  ]
+}

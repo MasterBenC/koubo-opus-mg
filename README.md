@@ -7,6 +7,9 @@
 > 一条 3 分半的真人出镜口播，做成「上方动画卡 + 左下角圆角人像窗」的竖屏知识视频：
 > 本地 ASR 切句 → 台词锚点绑定 → Remotion 渲透明动效 → FFmpeg 准无损贴片。
 > 全程本地，不上传素材，不烧字幕。
+>
+> v0.2 增加「新闻截图 / 视频 B-roll 实证链路」与「Motion Canvas 风格动效原语」：
+> B-roll 由 FFmpeg 直接合成，Remotion 只叠加透明 HUD；新闻截图支持 2x 抓取与划重点。
 
 ## 安装
 
@@ -32,10 +35,22 @@ pip install -r requirements.txt
 npm install
 ```
 
+需要采集新闻截图 / 网络 B-roll 时，再安装可选扩展（不装不影响纯 MG 管线）：
+
+```bash
+pip install -r requirements-media.txt
+playwright install chromium
+```
+
 `02_preflight_render.mjs` 调用 Python 时优先读环境变量 `PYTHON_BIN`，未设置则自动探测 `python3` / `python`。
 
-## 每次剪片 4 步走
+## 每次剪片 4 步走（素材采集可选）
 
+0. **新闻图文 / 视频实证素材（可选）**
+   ```bash
+   python scripts/01b_capture_news.py --url "https://..." --selector "article" --source-name "学习时报" --date 2025-11-25
+   python scripts/01c_fetch_clip.py "https://..." --start 12 --end 27 --source-name "央视新闻"
+   ```
 1. **本地零成本短句对轨**
    ```bash
    python scripts/01_local_asr.py "你的开拍粗剪.mp4"
@@ -52,10 +67,14 @@ npm install
    python scripts/03_ffmpeg_compose.py "你的开拍粗剪.mp4" "output_for_kaipai.mp4"
    ```
 
-## 内置画面件：5 个模板 + 7 个定制组件
+## 内置画面件：5 个核心模板 + 2 个实证模板 + 7 个定制组件
 
-**模板**（JSON 填参即可，详见 `docs/templates.md`）
+**核心模板**（JSON 填参即可，详见 `docs/templates.md`）
 `ArchFlow` 架构图 / `MetricImpact` 大数字 / `SplitCompare` 双栏 / `StepLadder` 步骤 / `CodeSpotlight` 代码窗
+
+**实证模板**（新闻截图 / B-roll 专用）
+`NewsSpotlight` 新闻截图特写（CameraRig 推进 + HighlighterMark 划重点） /
+`BrollHud` 纯透明前景 HUD（资料画面角标 + 关键词条，叠在 FFmpeg B-roll 上）
 
 **定制组件**（`src/custom/` 下 7 个组件为随仓库提供的**内置定制示例**，可直接填参用，详见 `docs/components.md`）
 `SourceDocCard` 原文摘录卡 / `CapitalCompare` 双栏链路对比 / `LatencyWall` 时延墙 /
@@ -71,6 +90,59 @@ npm install
 | `top_card` | 892×640 | 上半屏轻卡（`x=48, y=180`）：数字指标、短对比、步骤拆解、轻要点；原片人像保持全屏不遮挡 |
 | `arch_pip` | 892×920 | 卡片镜头：先把画面压暗成深色舞台，人像裁成左下角圆角窗，卡片停在中上屏 |
 | `full` | 1080×1920 | 全屏镜头：整幅盖住画面（折旧曲线、金句定格），组件内部自己给底部字幕留空 |
+
+## 新闻图文 / 视频 B-roll 链路（v0.2）
+
+素材统一放 `work/media/`，`work/media_manifest.json` 登记 `id / type / source_name / source_url / publish_date / local_path`（结构参考 `work/media_manifest.example.json`）：
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "news_001",
+      "type": "image",
+      "source_name": "学习时报",
+      "source_url": "https://example.com/news/001",
+      "publish_date": "2025-11-25",
+      "local_path": "work/media/news_001.png"
+    }
+  ]
+}
+```
+
+- `01b_capture_news.py`：Playwright `device_scale_factor=2` 抓新闻网页截图，支持 `--url / --selector / --out / --source-name / --date`，自动更新 manifest。
+- `01c_fetch_clip.py`：yt-dlp（URL）或本地视频 + ffmpeg，按 `--start / --end` 精准裁切、`-an` 静音、统一 30fps MP4，自动更新 manifest。
+- 分镜项声明 `broll_video`、`broll_fit`（`crop` / `fit`）、`broll_fade`；只支持 `top_card` / `arch_pip`。
+- `03_ffmpeg_compose.py` **先叠静音 B-roll，再叠 Remotion 透明 HUD**。B-roll 绝不进入 Remotion 逐帧渲染。
+
+```json
+{
+  "id": "clip_05",
+  "mode": "arch_pip",
+  "composition": "BrollHud",
+  "start_seg": "S37",
+  "end_seg": "S40",
+  "broll_video": "work/media/clip_005.mp4",
+  "broll_fit": "crop",
+  "broll_fade": 0.35,
+  "props": { "sourceName": "央视新闻", "publishDate": "2025-11-20" }
+}
+```
+
+`NewsSpotlight` 的 `props.src` 可写 `work/media/xxx.png`（preflight 自动复制到 `public/media/`）、`public/` 相对路径或 data URI。`highlights` 使用 0–1 归一化坐标，详见 `docs/templates.md`。
+
+## Motion Canvas 动效原语（v0.2）
+
+| 原语 | 能力 |
+|---|---|
+| `CameraRig` | `keyframes` / `beatFrames` 驱动的推进、`focusX/focusY` 平移、`perspective/rotateX/rotateY` 轻微 3D |
+| `HighlighterMark` | 荧光笔扫过高亮 + 动态框选 + 入场扫光 |
+| `KineticNumber` | 数字递增 + 单位强调弹跳 |
+| `AmbientStage` | 极低饱和动态点阵 + 慢速呼吸环境光 |
+| `AnimatedPath` | 新增 `pulseDot` 沿线流动发光脉冲点 |
+
+全部基于 `useCurrentFrame + spring/interpolate`，不依赖 CSS transition / keyframes。
 
 ## 节拍绑定：beats
 
@@ -119,7 +191,7 @@ npm install
 - `preview.jpg`：对应的 10 格审片拼图
 
 ## 参考文档
-- `docs/templates.md`：5 个模板的全部 props 字段 + 可直接照抄的 JSON 示例（写分镜单前必读）。
+- `docs/templates.md`：7 个模板的全部 props 字段 + 可直接照抄的 JSON 示例（写分镜单前必读）。
 - `docs/components.md`：7 个定制组件（原文摘录卡 / 双栏链路对比 / 时延墙 / 折旧曲线+计费器 / 沉没成本 / 政策三态卡 / 全屏金句）的 props 与适用台词。
 - `src/custom/README.md`：10% 定制组件的写法与注册流程。
 

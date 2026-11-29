@@ -8,9 +8,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config.json"
 WORK_DIR = REPO_ROOT / "work"
 CACHE_DIR = WORK_DIR / "cache"
+MEDIA_DIR = WORK_DIR / "media"
 
 # 与 src/tokens.ts 的 TOKENS.stage 保持一致（1080×1920 基准下的渲染尺寸，单位 px）
-STAGE_HEIGHTS = {"top_card": 640, "arch_pip": 920, "full": 1920}
+STAGE_DIMS = {"top_card": (892, 640), "arch_pip": (892, 920), "full": (1080, 1920)}
+STAGE_HEIGHTS = {key: size[1] for key, size in STAGE_DIMS.items()}
+VALID_BROLL_FITS = {"crop", "fit"}
 
 
 def read_json(path: Path):
@@ -47,6 +50,68 @@ def input_index(inputs) -> int:
 
 
 PIP_PAD = 26
+
+
+def even(value: int) -> int:
+    return max(2, value - value % 2)
+
+
+def resolve_broll_path(raw: str) -> Path:
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    path = path.resolve()
+    try:
+        path.relative_to(MEDIA_DIR.resolve())
+    except ValueError as exc:
+        raise ValueError(f"broll_video 必须位于 work/media/ 下：{raw}") from exc
+    if not path.is_file():
+        raise ValueError(f"broll_video 不存在：{path}")
+    return path
+
+
+def ensure_broll_mask(width: int, height: int, radius: int) -> Path:
+    """B-roll 圆角遮罩；与 HUD 的圆角外框对齐，避免矩形素材露出边角。"""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    mask_path = CACHE_DIR / f"broll_mask_{width}x{height}_r{radius}.png"
+    if not mask_path.exists():
+        mask = Image.new("L", (width, height), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (0, 0, width - 1, height - 1), radius=radius, fill=255
+        )
+        mask.save(mask_path)
+    return mask_path
+
+
+def collect_broll_items(items):
+    """校验并预解析 broll 参数，避免合成到一半才发现素材缺失。"""
+    collected = []
+    for item in items:
+        raw = item.get("broll_video")
+        if not raw:
+            continue
+        mode = item.get("mode", "top_card")
+        if mode == "full":
+            raise ValueError(f"broll_video 只支持 top_card / arch_pip，item={item.get('id')} 是 full")
+        fit = str(item.get("broll_fit", "crop")).lower()
+        if fit not in VALID_BROLL_FITS:
+            raise ValueError(
+                f"非法 broll_fit: item={item.get('id')} -> {fit!r}"
+                "（只允许 crop / fit）"
+            )
+        try:
+            fade = float(item.get("broll_fade", 0.3))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"非法 broll_fade: item={item.get('id')}") from exc
+        if fade < 0 or fade > 3:
+            raise ValueError(f"broll_fade 必须在 0-3 秒之间：item={item.get('id')}")
+        collected.append({
+            "item": item,
+            "path": resolve_broll_path(str(raw)),
+            "fit": fit,
+            "fade": fade,
+        })
+    return collected
 
 
 def ensure_pip_assets(size: int, radius: int):
@@ -136,6 +201,11 @@ def compose(video_path: Path, output_path: Path):
 
     items = board.get("items", [])
     arch_items = [it for it in items if it.get("mode") == "arch_pip"]
+    try:
+        broll_items = collect_broll_items(items)
+    except ValueError as exc:
+        print(f"B-roll 素材错误: {exc}")
+        sys.exit(1)
 
     # 字幕禁飞区物理校验：动效底边（含 4K 等比放大）不得侵入 config 里的字幕区
     no_fly_y = int(lay.get("subtitle_no_fly_y", 1440) * ratio)
@@ -189,6 +259,60 @@ def compose(video_path: Path, output_path: Path):
         )
         cur_v = "base_ready"
 
+    # B-roll 先贴到舞台区域，再把 Remotion 透明 HUD 叠在它上面。
+    # 视频只在这一层由 FFmpeg 解码/裁切，绝不进入 Remotion 逐帧渲染。
+    for idx, meta in enumerate(broll_items, start=1):
+        it = meta["item"]
+        mode = it.get("mode", "top_card")
+        stage_w = even(int(round(STAGE_DIMS[mode][0] * ratio)))
+        stage_h = even(int(round(STAGE_DIMS[mode][1] * ratio)))
+        radius = max(2, int(round(28 * ratio)))
+        duration = float(it["duration_sec"])
+        start = float(it["start_sec"])
+        end = float(it["end_sec"])
+        fade = min(meta["fade"], max(0.0, duration / 2))
+
+        in_idx = input_index(inputs)
+        inputs += ["-stream_loop", "-1", "-i", str(meta["path"])]
+        mask_path = ensure_broll_mask(stage_w, stage_h, radius)
+        mask_idx = input_index(inputs)
+        inputs += ["-loop", "1", "-framerate", fps, "-i", str(mask_path)]
+
+        broll_tag = f"broll_src{idx}"
+        if meta["fit"] == "fit":
+            fit_filter = (
+                f"scale={stage_w}:{stage_h}:force_original_aspect_ratio=decrease,"
+                f"pad={stage_w}:{stage_h}:(ow-iw)/2:(oh-ih)/2:color=0x0B1120"
+            )
+        else:
+            fit_filter = (
+                f"scale={stage_w}:{stage_h}:force_original_aspect_ratio=increase,"
+                f"crop={stage_w}:{stage_h}"
+            )
+
+        chain = (
+            f"[{in_idx}:v]trim=duration={duration:.3f},setpts=PTS-STARTPTS,"
+            f"{fit_filter},fps={fps},format=rgba"
+        )
+        if fade > 0:
+            chain += (
+                f",fade=t=in:st=0:d={fade:.3f}:alpha=1"
+                f",fade=t=out:st={max(0.0, duration - fade):.3f}:d={fade:.3f}:alpha=1"
+            )
+        chain += f",setpts=PTS+{start:.3f}/TB[{broll_tag}]"
+        filters.append(chain)
+
+        alpha_tag = f"broll_alpha{idx}"
+        round_tag = f"broll_round{idx}"
+        out_tag = f"broll_v{idx}"
+        filters.append(f"[{mask_idx}:v]format=gray[{alpha_tag}]")
+        filters.append(f"[{broll_tag}][{alpha_tag}]alphamerge=shortest=1[{round_tag}]")
+        filters.append(
+            f"[{cur_v}][{round_tag}]overlay=x={stage_x}:y={stage_y}:"
+            f"enable='between(t,{start:.2f},{end:.2f})':eof_action=pass[{out_tag}]"
+        )
+        cur_v = out_tag
+
     # 叠放所有裁剪后的透明 ProRes 4444 动效短片
     for idx, it in enumerate(items, start=1):
         mov_path = Path(it["mov_path"])
@@ -230,7 +354,8 @@ def compose(video_path: Path, output_path: Path):
         str(output_path),
     ]
 
-    print(f"开始 FFmpeg 准无损合成 ({len(items)} 个动效镜头，其中 {len(arch_items)} 个含左下角缩人像)...")
+    print(f"开始 FFmpeg 准无损合成 ({len(items)} 个动效镜头，其中 {len(arch_items)} 个含左下角缩人像，"
+          f"{len(broll_items)} 个含 B-roll)...")
     subprocess.run(cmd, check=True)
     print(f"合成完成 -> {output_path}")
 

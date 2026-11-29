@@ -12,7 +12,10 @@ const PROPS_DIR = path.join(WORK_DIR, 'props');
 const STILLS_DIR = path.join(WORK_DIR, 'stills');
 const RENDER_TMP = path.join(WORK_DIR, '.tmp');
 const SEG_PATH = path.join(WORK_DIR, 'asr_segments.json');
+const MEDIA_DIR = path.join(WORK_DIR, 'media');
+const PUBLIC_MEDIA_DIR = path.join(ROOT_DIR, 'public', 'media');
 const ITEM_ID_RE = /^[a-zA-Z0-9_-]+$/;
+const VALID_BROLL_FITS = new Set(['crop', 'fit']);
 
 const rawArgs = process.argv.slice(2);
 const flags = new Set(rawArgs);
@@ -75,7 +78,69 @@ function validateBoard(board) {
     if (typeof item.start_seg !== 'string' || typeof item.end_seg !== 'string') {
       throw new Error(`缺少 start_seg / end_seg: item=${item.id}`);
     }
+
+    if (item.broll_video !== undefined) {
+      if (typeof item.broll_video !== 'string' || !item.broll_video.trim()) {
+        throw new Error(`非法 broll_video: item=${item.id} 必须是非空路径字符串`);
+      }
+      if ((item.mode || 'top_card') === 'full') {
+        throw new Error(`broll_video 只支持 top_card / arch_pip: item=${item.id} 是 full`);
+      }
+      resolveBrollPath(item.broll_video, item.id); // 只校验路径归属，存在性留到 --render
+      if (item.broll_fit !== undefined && !VALID_BROLL_FITS.has(item.broll_fit)) {
+        throw new Error(
+          `非法 broll_fit: item=${item.id} -> "${item.broll_fit}"（只允许 crop / fit）`
+        );
+      }
+      if (
+        item.broll_fade !== undefined &&
+        (typeof item.broll_fade !== 'number' || !Number.isFinite(item.broll_fade) ||
+          item.broll_fade < 0 || item.broll_fade > 3)
+      ) {
+        throw new Error(`broll_fade 必须是 0-3 之间的数字: item=${item.id}`);
+      }
+    }
   });
+}
+
+function resolveBrollPath(raw, itemId = '') {
+  const resolved = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(ROOT_DIR, raw);
+  const relative = path.relative(MEDIA_DIR, resolved);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`broll_video 必须位于 work/media/ 下: item=${itemId} -> ${raw}`);
+  }
+  return resolved;
+}
+
+function prepareNewsImage(item) {
+  if (item.composition !== 'NewsSpotlight') return null;
+  const src = item.props && item.props.src;
+  if (typeof src !== 'string' || !src.trim()) return null;
+  if (/^(data:|https?:|blob:)/i.test(src)) return { hash: crypto.createHash('md5').update(src).digest('hex').slice(0, 10) };
+
+  const normalizedSrc = src.replace(/\\/g, '/');
+  // 已经是 public/ 下的静态资源：直接用它算缓存指纹。
+  const publicCandidate = path.resolve(ROOT_DIR, 'public', normalizedSrc);
+  if (normalizedSrc.startsWith('media/') && fs.existsSync(publicCandidate)) {
+    item.props.src = normalizedSrc;
+    return {
+      hash: crypto.createHash('md5').update(fs.readFileSync(publicCandidate)).digest('hex').slice(0, 10),
+    };
+  }
+
+  const sourcePath = path.isAbsolute(src) ? path.resolve(src) : path.resolve(ROOT_DIR, src);
+  if (!fs.existsSync(sourcePath) || !fs.statSync(sourcePath).isFile()) {
+    throw new Error(`NewsSpotlight 截图不存在: item=${item.id} -> ${src}`);
+  }
+  fs.mkdirSync(PUBLIC_MEDIA_DIR, { recursive: true });
+  const ext = path.extname(sourcePath) || '.png';
+  const filename = `${item.id}${ext}`;
+  const targetPath = path.join(PUBLIC_MEDIA_DIR, filename);
+  if (sourcePath !== targetPath) fs.copyFileSync(sourcePath, targetPath);
+  item.props.src = `media/${filename}`;
+  return {
+    hash: crypto.createHash('md5').update(fs.readFileSync(targetPath)).digest('hex').slice(0, 10),
+  };
 }
 
 function run(command, commandArgs, label) {
@@ -208,6 +273,25 @@ for (const item of board.items) {
       `未注册的 composition: item=${item.id} -> "${item.composition}"（已注册: ${[...comps].join(', ')}）`
     );
   }
+  if (item.composition === 'BrollHud' && !item.broll_video) {
+    console.warn(`警告: item=${item.id} 使用 BrollHud 但没有声明 broll_video，HUD 会叠在原片上。`);
+  }
+}
+
+// 本地新闻截图复制到 public/media/，并记录内容指纹，图片换了缓存会自动失效。
+const imageHashes = new Map();
+for (const item of board.items) {
+  const prepared = prepareNewsImage(item);
+  if (prepared) imageHashes.set(item.id, prepared.hash);
+}
+
+// 完整渲染前再确认 B-roll 真实存在；--check 不要求素材已就位。
+for (const item of board.items) {
+  if (!item.broll_video) continue;
+  const brollPath = resolveBrollPath(item.broll_video, item.id);
+  if (!fs.existsSync(brollPath)) {
+    throw new Error(`broll_video 不存在: item=${item.id} -> ${item.broll_video}`);
+  }
 }
 
 // 第一遍：把短句编号解析成时间，先排序并处理重叠，再定 duration（否则截断后时长与实际渲染不一致）
@@ -264,7 +348,12 @@ for (const item of board.items) {
   };
   const hash = crypto
     .createHash('md5')
-    .update(JSON.stringify({ comp: item.composition, renderProps, code: CODE_HASH }))
+    .update(JSON.stringify({
+      comp: item.composition,
+      renderProps,
+      code: CODE_HASH,
+      image: imageHashes.get(item.id) || '',
+    }))
     .digest('hex')
     .slice(0, 10);
 

@@ -15,6 +15,7 @@ description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗�
 4. **严禁肉眼估算或手写秒数。** `work/storyboard.json` 中所有动效的起止点必须引用 `work/asr_segments.json` 的短句编号（`start_seg` / `end_seg`）。用户脱稿改词时，按**语义**绑定编号，并严格以**口播原稿**修正 ASR 识别出的专业术语错别字（绝不能把错别字印上画面）。
 5. **严禁侵入屏幕底部 1/4 字幕禁飞区（1080×1920 基准下 `Y >= 1440px`）。** 所有组件外层必须包裹 `<SafeStage mode="top_card" | "arch_pip" | "full">`，禁止修改画布尺寸。
 6. **严禁手写复杂 SVG 路径坐标。** 架构图、资金流向、业务穿透图必须优先使用 `ArchFlow` 声明式网格引擎（通过 `col`/`row` 和 `edges` 描述拓扑），避免贝塞尔箭头穿模。
+7. **严禁把 B-roll 视频塞进 Remotion 逐帧渲染。** 视频片段只能由 `03_ffmpeg_compose.py` 在 FFmpeg 层直接合成；Remotion 只渲染透明的 `BrollHud` 前景。
 
 ---
 
@@ -31,22 +32,116 @@ description: 本地主机口播画中画专项剪辑 Skill。适配「开拍粗�
 ---
 
 # 90/10 组件选型规则
-优先复用以下 5 个已内置的旗舰动态模板（90% 镜头直接 JSON 填参，零报错、零排版翻车）：
+优先复用以下 5 个核心模板 + 2 个实证模板（90% 镜头直接 JSON 填参，零报错、零排版翻车）：
 1. `ArchFlow`：自动网格排版 + 防穿模贝塞尔连线 + 持续流光光束 + 分步聚光灯（复杂架构首选，推荐 `mode="arch_pip"`）。
 2. `MetricImpact`：模糊缓入 + 等宽大数字高速滚动定格 + 涨跌标签 + 底部动态进度条（核心数据冲击首选）。
 3. `SplitCompare`：左右双列暗色对比板（左列“表象/误区”，右列“本质/重构”），支持逐行交错浮现。
 4. `StepLadder`：纵向 3–4 步拆解阶梯，带左侧动态生长进度轴，随口播节奏依次点亮当前步、柔化历史步。
 5. `CodeSpotlight`：暗色代码/终端演示窗，带行号与聚光灯高亮带，自动压暗非焦点代码行并展示底部批注。
 
-> **10% 定制逃生舱**：仅当某期有 1–2 个极特殊高光镜头确实无法套用上述 5 个模板时，才允许在 `src/custom/` 中编写定制 TSX 组件。规范与步骤见 `src/custom/README.md`，必须先阅读 `references/gold_standard_custom.tsx`，强制使用 `<SafeStage>` 与 `TOKENS`，并在 `src/Root.tsx` 注册（未注册的 composition 会被 `02_preflight_render.mjs` 直接拦下）。
+> **10% 定制逃生舱**：仅当某期有 1–2 个极特殊高光镜头确实无法套用上述 7 个模板时，才允许在 `src/custom/` 中编写定制 TSX 组件。规范与步骤见 `src/custom/README.md`，必须先阅读 `references/gold_standard_custom.tsx`，强制使用 `<SafeStage>` 与 `TOKENS`，并在 `src/Root.tsx` 注册（未注册的 composition 会被 `02_preflight_render.mjs` 直接拦下）。
 
-> **props 速查**：5 个模板的全部字段、取值范围与可直接照抄的 JSON 示例见 `docs/templates.md`。写分镜单前先读它，不要凭记忆猜字段名。
+> **props 速查**：7 个模板的全部字段、取值范围与可直接照抄的 JSON 示例见 `docs/templates.md`。写分镜单前先读它，不要凭记忆猜字段名。
 
 > **内置定制组件（随仓库提供，直接填参用）**：`SourceDocCard` 原文摘录卡、`CapitalCompare` 双栏链路、`LatencyWall` 时延墙、`DepreciationFull` 折旧曲线+负值计费器、`BleedCard` 沉没成本、`PolicyShift` 政策三态卡、`QuoteFull` 全屏金句。字段见 `docs/components.md`，参考成片见 `examples/`。
+
+> **两种实证类模板（v0.2）**：`NewsSpotlight`（新闻截图 + CameraRig 推进 + HighlighterMark 划重点）与 `BrollHud`（纯透明前景 HUD，叠在 FFmpeg B-roll 上）。字段与 JSON 示例见 `docs/templates.md`。
 
 > **三种版式速记**：`top_card`（892×640，上半屏轻卡，人像全屏不遮挡）、`arch_pip`（892×920，压暗成深色舞台 + 左下角圆角人像窗）、`full`（1080×1920，整幅全屏，组件内部给底部字幕留空）。分镜单写 `mode` 即可，`03_ffmpeg_compose.py` 已支持全屏 0,0 贴片。
 
 > **节拍绑定**：分镜单可写 `beats: ["S31","S34","S36"]`（短句编号），preflight 自动换算成 `beatFrames` 注入 props（画面比台词早 0.12 秒）。组件里按 `beatFrames` 出场，不要手写秒数。
+
+---
+
+# 新闻图文 / 视频实证素材链路（v0.2）
+
+外部素材统一放 `work/media/`，由 `work/media_manifest.json` 登记：
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "news_001",
+      "type": "image",
+      "source_name": "学习时报",
+      "source_url": "https://example.com/news/001",
+      "publish_date": "2025-11-25",
+      "local_path": "work/media/news_001.png"
+    }
+  ]
+}
+```
+
+`type` 只允许 `image` / `video`；`local_path` 必须是相对仓库根目录的 `work/media/` 路径。
+
+**新闻截图（Playwright，可选依赖）**：
+
+```bash
+pip install playwright && playwright install chromium
+python scripts/01b_capture_news.py --url "https://..." --selector "article" \
+  --source-name "学习时报" --date 2025-11-25
+```
+
+脚本以 `device_scale_factor=2` 截图，自动写入/更新 manifest。未安装 Playwright 时只提示安装命令，不影响纯 MG 管线。
+
+**视频 B-roll（yt-dlp + ffmpeg，可选依赖）**：
+
+```bash
+pip install yt-dlp
+python scripts/01c_fetch_clip.py "https://..." --start 12 --end 27 --source-name "央视新闻"
+python scripts/01c_fetch_clip.py "D:/素材/发布会.mp4" --start 3.5 --end 9
+```
+
+输出统一为 30fps、静音（`-an`）、H.264 MP4，落到 `work/media/` 并登记 manifest。
+
+**分镜单声明 B-roll**（只支持 `top_card` / `arch_pip`）：
+
+```json
+{
+  "id": "clip_05",
+  "mode": "arch_pip",
+  "composition": "BrollHud",
+  "start_seg": "S37",
+  "end_seg": "S40",
+  "broll_video": "work/media/clip_005.mp4",
+  "broll_fit": "crop",
+  "broll_fade": 0.35,
+  "props": { "sourceName": "央视新闻", "publishDate": "2025-11-20" }
+}
+```
+
+- `broll_fit`: `crop`（默认，铺满舞台裁切）或 `fit`（完整画面 + 深色留边）。
+- `broll_fade`: 0–3 秒，默认 0.3。
+- **视频绝不进 Remotion 逐帧渲染**。`03_ffmpeg_compose.py` 先把静音 B-roll 叠到舞台区域，再把 Remotion 渲出的透明 HUD 盖在 B-roll 上。
+
+**新闻截图进入 Remotion**：`NewsSpotlight` 的 `props.src` 可写 `work/media/xxx.png`（preflight 自动复制到 `public/media/` 并换成 `staticFile` 路径）、`public/` 下相对路径，或 `data:` URI。`props.highlights` 用 0–1 归一化坐标：
+
+```json
+{
+  "src": "work/media/news_001.png",
+  "sourceName": "学习时报",
+  "publishDate": "2025-11-25",
+  "headline": "央媒点名：这轮算力不能这么建",
+  "highlights": [
+    { "x": 0.12, "y": 0.24, "w": 0.6, "h": 0.16, "label": "一哄而上", "accent": "alert" }
+  ]
+}
+```
+
+---
+
+# Motion Canvas 动效原语（v0.2）
+
+全部由 `useCurrentFrame + spring/interpolate` 驱动，禁止 CSS transition / keyframes：
+
+| 原语 | 能力 | 关键 props |
+|---|---|---|
+| `CameraRig` | keyframes / beat 驱动的推进、焦点平移、轻微 3D 透视 | `keyframes`, `beatFrames`, `focusX`, `focusY`, `perspective`, `rotateX`, `rotateY` |
+| `HighlighterMark` | 荧光笔扫光 + 动态框选 + 角标 | `x/y/w/h`（0–1）, `mode`, `label`, `accent` |
+| `KineticNumber` | 数字递增 + 单位弹跳 | `value`, `prefix`, `suffix`, `decimals` |
+| `AmbientStage` | 低饱和动态点阵 + 呼吸环境光 | `accent`, `gridSize`, `intensity` |
+| `AnimatedPath` | 路径描边 + 沿线流动发光脉冲点 | `pulseDot`, `pulseSpeed`, `dotRadius` |
 
 ---
 
@@ -58,6 +153,8 @@ python -c "import faster_whisper, numpy, PIL; print('asr ok')"
 npm install
 ```
 `faster-whisper` 缺失时执行 `pip install -r requirements.txt`；`node_modules` 缺失时第 3 步会直接报错。
+
+只有采集新闻截图 / 网络 B-roll 时才需要可选扩展：`pip install -r requirements-media.txt`，再执行 `playwright install chromium`。未安装这些依赖不影响纯 MG 管线。
 
 **所有命令都建议在 skill 目录（含 `package.json` 的那层）下执行**；脚本已基于自身位置定位仓库根目录，因此从其他 CWD 调用也能找到 `work/` 与 `config.json`。
 
@@ -86,7 +183,9 @@ node scripts/02_preflight_render.mjs --preview
 1. 运行 `tsc --noEmit` 拦截任何代码报错；
 2. 校验所有 `start_seg` / `end_seg` 编号并解析为精确时间戳，自动处理镜头重叠；
 3. 校验 `composition` 是否已在 `src/Root.tsx` 注册、`mode` 是否合法、`fps` 是否为 30、每个 `item.id` 是否只含字母/数字/下划线/短横线（写错会直接报错，而不是静默渲出空白卡或让 id 穿越目录）；
-4. 为每个镜头渲染 1 张主视觉展开帧（约 65% 进度帧），并自动拼成 `work/preview_grid.png`（每格顶部自带时间区间、模式与触发句标注）。
+4. 校验 `broll_video` 必须位于 `work/media/` 且只用于 `top_card` / `arch_pip`，并拦截非法 `broll_fit` / `broll_fade`；
+5. 把 `NewsSpotlight` 的本地截图复制到 `public/media/`，并纳入镜头缓存指纹；
+6. 为每个镜头渲染 1 张主视觉展开帧（约 65% 进度帧），并自动拼成 `work/preview_grid.png`（每格顶部自带时间区间、模式与触发句标注）。
 
 **【人工确认卡点】**：将 `work/preview_grid.png` 展示给用户确认文案、排版与触发时机。若用户指出某张卡需修改，直接改 `work/storyboard.json` 后重跑 `--preview`。
 
@@ -110,13 +209,13 @@ node scripts/02_preflight_render.mjs --render
 
 缓存键 = `composition + renderProps + src 代码指纹`：改了模板 TSX 会自动失效重渲，不会悄悄复用旧画面。渲染子进程的 `TEMP/TMP` 被强制指到 `work/.tmp`，绕开 Windows 上「Remotion 自带 ffmpeg 写系统临时目录被拒（write EOF / Permission denied）」的坑。
 
-### Step 5：FFmpeg 准无损贴片 + 自动左下角缩人像
+### Step 5：FFmpeg 准无损贴片 + B-roll + 自动左下角缩人像
 ```bash
 python scripts/03_ffmpeg_compose.py "<开拍粗剪视频路径.mp4>" "output_for_kaipai.mp4"
 ```
 产出 `-crf 14` 准无损画质、Rec.709 色彩锁死、`-c:a copy` 音频零重编码的 `output_for_kaipai.mp4`，用户直接拖回开拍加字幕模板与 BGM 即可发布。
 
-脚本会额外做两件事：合成前用 `config.json` 的 `subtitle_no_fly_y` 断言动效底边未侵入字幕禁飞区（越界直接退出并提示调 `stage_y` / `pip_y` / `pip_size`）；源片无音轨时自动降级为 `-an` 而不是报错。
+脚本会额外做三件事：合成前用 `config.json` 的 `subtitle_no_fly_y` 断言动效底边未侵入字幕禁飞区（越界直接退出并提示调 `stage_y` / `pip_y` / `pip_size`）；源片无音轨时自动降级为 `-an` 而不是报错；分镜声明了 `broll_video` 时，先叠加静音 B-roll（`crop` / `fit` + 淡入淡出 + 圆角遮罩），再把透明 HUD 盖在 B-roll 之上。
 
 **人像窗裁到头顶是常见翻车**：机位因人而异，别手猜 `center_x` / `center_y`。用视觉模型量一次：
 
