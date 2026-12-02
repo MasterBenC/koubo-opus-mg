@@ -30,6 +30,36 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Composition
+        id="MetricImpact"
+        component={MetricImpact as React.FC<any>}
+        durationInFrames={150}
+        fps={30}
+        width={TOKENS.stage.top_card.width}
+        height={TOKENS.stage.top_card.height}
+        calculateMetadata={dynamicMeta}
+        defaultProps={{
+          mode: 'top_card',
+          title: '核心指标',
+          value: 100,
+        } as MetricImpactProps}
+      />
+
+      <Composition
+        id="CodeSpotlight"
+        component={CodeSpotlight as React.FC<any>}
+        durationInFrames={180}
+        fps={30}
+        width={TOKENS.stage.arch_pip.width}
+        height={TOKENS.stage.arch_pip.height}
+        calculateMetadata={dynamicMeta}
+        defaultProps={{
+          mode: 'arch_pip',
+          filename: 'terminal.sh',
+          lines: [],
+        } as CodeSpotlightProps}
+      />
+
+      <Composition
         id="ArchFlow"
         component={ArchFlow as React.FC<any>}
         durationInFrames={180}

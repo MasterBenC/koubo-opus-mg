@@ -229,7 +229,8 @@ def compose(video_path: Path, output_path: Path):
     cur_v = "0:v"
     with_audio = has_audio_stream(video_path)
 
-    # 复杂架构镜头：深蓝暗房压暗背景 + 左下角（字幕区正上方）圆角人像小窗
+    # 复杂架构镜头：深黑暗房压暗背景 + 左下角（字幕区正上方）圆角人像小窗
+    # v0.3: 使用独立深黑层 + 平滑淡入淡出（0.20s），彻底消除硬切闪烁
     if arch_items:
         mask_path, border_path = ensure_pip_assets(pip_size, pip_radius)
         mask_idx = input_index(inputs)
@@ -240,10 +241,27 @@ def compose(video_path: Path, output_path: Path):
         arch_enable = "+".join(
             f"between(t,{it['start_sec']:.2f},{it['end_sec']:.2f})" for it in arch_items
         )
+        # 为背景压暗构建平滑 alpha 淡入淡出表达式（0.20s 过渡）
+        fade_terms = []
+        for it in arch_items:
+            s = float(it["start_sec"])
+            e = float(it["end_sec"])
+            fd = min(0.20, max(0.05, (e - s) / 4.0))
+            fade_terms.append(
+                f"if(between(T,{s:.2f},{e:.2f}),"
+                f"min(1,min((T-{s:.2f})/{fd:.2f},({e:.2f}-T)/{fd:.2f})),0)"
+            )
+        dim_expr = f"{bg_alpha:.2f}*min(1," + "+".join(fade_terms) + ")"
 
         filters.append("[0:v]split=2[bg_raw][pip_raw]")
+        # 在 2x2 像素上算平滑 alpha 再瞬间放大，零性能损耗实现丝滑暗房淡入淡出
         filters.append(
-            f"[bg_raw]drawbox=x=0:y=0:w=iw:h=ih:color=0x0B1120@{bg_alpha:.2f}:t=fill:enable='{arch_enable}'[bg_dim]"
+            f"color=c=0x090D16:s=2x2:r={fps},format=rgba,"
+            f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*{dim_expr}',"
+            f"scale={vid_w}:{vid_h}:flags=neighbor[dim_layer]"
+        )
+        filters.append(
+            f"[bg_raw][dim_layer]overlay=x=0:y=0:shortest=1:enable='{arch_enable}'[bg_dim]"
         )
         filters.append(
             f"[pip_raw]crop={crop_w}:{crop_h}:{crop_x}:{crop_y},"

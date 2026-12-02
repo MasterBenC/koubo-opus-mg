@@ -366,8 +366,27 @@ for (const item of board.items) {
 
 fs.writeFileSync(path.join(WORK_DIR, 'storyboard.resolved.json'), JSON.stringify(board, null, 2));
 
+const BUNDLE_DIR = path.join(WORK_DIR, '.bundle');
+
+function ensureBundle() {
+  console.log('[Bundle] 打包 Remotion 工程（所有镜头复用同一 bundle）...');
+  if (fs.existsSync(BUNDLE_DIR)) {
+    fs.rmSync(BUNDLE_DIR, { recursive: true, force: true });
+  }
+  runNode(
+    REMOTION_CLI,
+    ['bundle', 'src/index.ts', `--out-dir=${BUNDLE_DIR}`],
+    'remotion bundle'
+  );
+  return BUNDLE_DIR;
+}
+
+const glFlag = process.env.REMOTION_GL ? `--gl=${process.env.REMOTION_GL}` : '--gl=angle';
+
 if (modePreview) {
-  console.log('[2/3] 生成各镜头 65% 主视觉展开帧用于 15 秒审片...');
+  console.log('[2/3] 生成各镜头 65% 主视觉展开帧用于审片...');
+  const needStill = board.items.some((item) => !fs.existsSync(item.still_path));
+  const entry = needStill ? ensureBundle() : 'src/index.ts';
   for (const item of board.items) {
     if (fs.existsSync(item.still_path)) {
       console.log(`  [预览缓存命中] ${item.id}`);
@@ -379,11 +398,12 @@ if (modePreview) {
       REMOTION_CLI,
       [
         'still',
-        'src/index.ts',
+        entry,
         item.composition,
         item.still_path,
         `--props=${item.props_path}`,
         `--frame=${Math.max(0, sampleFrame)}`,
+        glFlag,
       ],
       `remotion still ${item.id}`
     );
@@ -396,6 +416,8 @@ if (modePreview) {
 
 if (modeRender) {
   console.log('[2/3] 增量缓存渲染透明 ProRes 4444 短片...');
+  const needRender = board.items.some((item) => !fs.existsSync(item.mov_path));
+  const entry = needRender ? ensureBundle() : 'src/index.ts';
   for (const item of board.items) {
     if (fs.existsSync(item.mov_path)) {
       console.log(`  [缓存命中跳过] ${item.id} (${item.mode})`);
@@ -406,7 +428,7 @@ if (modeRender) {
       REMOTION_CLI,
       [
         'render',
-        'src/index.ts',
+        entry,
         item.composition,
         item.mov_path,
         `--props=${item.props_path}`,
@@ -414,6 +436,7 @@ if (modeRender) {
         '--prores-profile=4444',
         '--image-format=png',
         '--pixel-format=yuva444p10le',
+        glFlag,
         `--concurrency=${CONCURRENCY}`,
       ],
       `remotion render ${item.id}`

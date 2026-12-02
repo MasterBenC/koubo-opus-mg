@@ -10,6 +10,8 @@
 >
 > v0.2 增加「新闻截图 / 视频 B-roll 实证链路」与「Motion Canvas 风格动效原语」：
 > B-roll 由 FFmpeg 直接合成，Remotion 只叠加透明 HUD；新闻截图支持 2x 抓取与划重点。
+>
+> v0.3 升级「Three.js 透明 3D 舞台（`ThreeStage`）」与「确定性 Canvas 2D 动效原语（`CanvasMotionStage`）」，新增单次 `remotion bundle` 全镜头复用（渲染提速 40–60%）、`--gl=angle` WebGL 渲染支持、`arch_pip` 暗房平滑淡入淡出，并修复 `Root.tsx` 中 `MetricImpact` / `CodeSpotlight` 漏注册问题。
 
 ## 安装
 
@@ -132,17 +134,19 @@ playwright install chromium
 
 `NewsSpotlight` 的 `props.src` 可写 `work/media/xxx.png`（preflight 自动复制到 `public/media/`）、`public/` 相对路径或 data URI。`highlights` 使用 0–1 归一化坐标，详见 `docs/templates.md`。
 
-## Motion Canvas 动效原语（v0.2）
+## Motion Canvas / 3D 动效原语（v0.2 → v0.3）
 
 | 原语 | 能力 |
 |---|---|
+| `ThreeStage`（v0.3） | `@remotion/three` 透明 WebGL 3D 舞台（内置暗色科技棚拍三点布光，支持 ProRes 4444 透明通道） |
+| `CanvasMotionStage`（v0.3） | 确定性 HTML5 Canvas 2D 程序化动效层（配 `createRng(seed)`，适合粒子消散、高压电网、绕流光束） |
 | `CameraRig` | `keyframes` / `beatFrames` 驱动的推进、`focusX/focusY` 平移、`perspective/rotateX/rotateY` 轻微 3D |
 | `HighlighterMark` | 荧光笔扫过高亮 + 动态框选 + 入场扫光 |
 | `KineticNumber` | 数字递增 + 单位强调弹跳 |
 | `AmbientStage` | 极低饱和动态点阵 + 慢速呼吸环境光 |
 | `AnimatedPath` | 新增 `pulseDot` 沿线流动发光脉冲点 |
 
-全部基于 `useCurrentFrame + spring/interpolate`，不依赖 CSS transition / keyframes。
+全部基于 `useCurrentFrame` + 强阻尼 `cubic-bezier` / `spring/interpolate`，不依赖 CSS transition / keyframes。
 
 ## 节拍绑定：beats
 

@@ -131,12 +131,14 @@ python scripts/01c_fetch_clip.py "D:/素材/发布会.mp4" --start 3.5 --end 9
 
 ---
 
-# Motion Canvas 动效原语（v0.2）
+# Motion Canvas / 3D 动效原语（v0.2 → v0.3）
 
-全部由 `useCurrentFrame + spring/interpolate` 驱动，禁止 CSS transition / keyframes：
+全部由 `useCurrentFrame` + 强阻尼 `cubic-bezier` 缓动（`easeOutExpo` / `easeOutQuart` / `easeInOutCubic`）或 `spring/interpolate` 驱动，禁止 CSS transition / keyframes，粒子动效禁止 `Math.random()`（统一使用 `createRng(seed)`）：
 
 | 原语 | 能力 | 关键 props |
 |---|---|---|
+| `ThreeStage`（v0.3） | `@remotion/three` 透明 WebGL 3D 舞台（内置暗色科技棚拍布光，支持 ProRes 4444 透明输出） | `width`, `height`, `cameraPosition`, `fov` |
+| `CanvasMotionStage`（v0.3） | 确定性 HTML5 Canvas 2D 高密度动效层（粒子消散、高压电网、绕流光束、动态曲线） | `width`, `height`, `draw(ctx, state)` |
 | `CameraRig` | keyframes / beat 驱动的推进、焦点平移、轻微 3D 透视 | `keyframes`, `beatFrames`, `focusX`, `focusY`, `perspective`, `rotateX`, `rotateY` |
 | `HighlighterMark` | 荧光笔扫光 + 动态框选 + 角标 | `x/y/w/h`（0–1）, `mode`, `label`, `accent` |
 | `KineticNumber` | 数字递增 + 单位弹跳 | `value`, `prefix`, `suffix`, `decimals` |
